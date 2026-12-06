@@ -1,8 +1,9 @@
 package at.forsyte.apalache.tla.pp
 
-import at.forsyte.apalache.tla.lir.oper.TlaOper
+import at.forsyte.apalache.tla.lir.oper.{TlaBoolOper, TlaOper}
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker}
+import at.forsyte.apalache.tla.lir.transformations.standard.IncrementalRenaming
 
 /**
  * Replaces primitive-valued constants initialized in ConstInit with the values they hold.
@@ -16,8 +17,14 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
 
   type valMap = Map[String, ValEx]
 
-  // Extracts the constants from the ConstInit body into a map
-  def buildConstMap(initial: valMap)(ex: TlaEx): valMap = ex match {
+  // Extract only equalities required by ConstInit, not equalities merely mentioned in it.
+  def buildConstMap(initial: valMap)(ex: TlaEx): valMap = {
+    // Expand calls, rather than collecting bindings from definitions that may not be required to hold.
+    val inliner = new Inliner(tracker, new IncrementalRenaming(tracker), keepNullaryMono = false)
+    collectConstMap(initial)(inliner.transformEx(ex))
+  }
+
+  private def collectConstMap(initial: valMap)(ex: TlaEx): valMap = ex match {
     // We only inline primitive values, since ConstInit _may_ be arbitrarily complex
     case OperEx(TlaOper.eq, NameEx(c), v: ValEx) if constants.contains(c) =>
       initial.get(c) match {
@@ -28,15 +35,14 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
           else
             initial
       }
-    case OperEx(_, args @ _*) =>
+    case OperEx(TlaBoolOper.and, args @ _*) =>
       args.foldLeft(initial) { case (m, arg) =>
-        buildConstMap(m)(arg)
+        collectConstMap(m)(arg)
       }
 
-    case LetInEx(body, defs @ _*) =>
-      // Transform bodies of all op.defs
-      val postDeclMap = defs.foldLeft(initial) { case (m, d) => buildConstMap(m)(d.body) }
-      buildConstMap(postDeclMap)(body)
+    case LetInEx(body, _*) =>
+      // Local definitions need not be used, let alone required to hold.
+      collectConstMap(initial)(body)
     case _ =>
       initial
   }
