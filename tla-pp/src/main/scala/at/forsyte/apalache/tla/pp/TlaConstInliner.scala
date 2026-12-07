@@ -17,9 +17,7 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
 
   type valMap = Map[String, ValEx]
 
-  /** Extend `initial` with bindings of the form `C = literal` asserted by `ConstInit` or one of its conjuncts. */
   def buildConstMap(initial: valMap)(ex: TlaEx): valMap = {
-    // A nullary operator can supply either the equality or its literal value.
     val inliner = new Inliner(tracker, new IncrementalRenaming(tracker), keepNullaryMono = false)
     collectConstMap(initial)(inliner.transformEx(ex))
   }
@@ -40,7 +38,6 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
       }
 
     case LetInEx(body, _*) =>
-      // Only the body of a LET expression must hold here.
       collectConstMap(initial)(body)
     case _ =>
       initial
