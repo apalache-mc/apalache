@@ -2,6 +2,7 @@ package at.forsyte.apalache.tla.pp
 
 import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
 import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.values.{TlaBool, TlaInt}
 import at.forsyte.apalache.tla.lir.convenience.tla
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
@@ -133,18 +134,68 @@ class TestTlaConstInliner extends AnyFunSuite with BeforeAndAfterEach with Match
     a[TlaInputError] should be thrownBy constInliner.buildConstMap(constMap)(input)
   }
 
-  test("buildConstMap extracts constants from nested equalities") {
+  test("buildConstMap extracts constants from conjuncts") {
     val input = tla.and(tla.eql(primitiveValuedConst, primitiveValue), tla.eql(nonConst, otherPrimitiveValue))
     val result = constInliner.buildConstMap(emptyConstMap)(input)
     result should contain only (primitiveValuedConst.name -> primitiveValue.untyped())
   }
 
-  test("buildConstMap extracts constants from LET IN expressions") {
+  test("buildConstMap ignores equalities in IF conditions") {
+    val condition = tla.eql(primitiveValuedConst, primitiveValue)
+    val input = tla.eql(nonPrimitiveValuedConst, tla.ite(condition, tla.int(0), tla.int(1)))
+    constInliner.buildConstMap(emptyConstMap)(input) shouldBe empty
+  }
+
+  test("buildConstMap ignores equalities in disjunctions") {
+    val input =
+      tla.or(tla.eql(primitiveValuedConst, primitiveValue), tla.eql(primitiveValuedConst, otherPrimitiveValue))
+    constInliner.buildConstMap(emptyConstMap)(input) shouldBe empty
+  }
+
+  test("buildConstMap extracts constants from the LET body, not its definitions") {
     val body = tla.eql(primitiveValuedConst, primitiveValue)
-    val operDecl = tla.declOp("A", tla.plus(nonConst, nonPrimitiveValuedConst))
+    val operDecl = tla.declOp("A", tla.eql(nonPrimitiveValuedConst, otherPrimitiveValue))
     val input = tla.letIn(body, operDecl.untypedOperDecl())
     val result = constInliner.buildConstMap(emptyConstMap)(input)
     result should contain only (primitiveValuedConst.name -> primitiveValue.untyped())
+  }
+
+  test("buildConstMap follows operator calls only in required positions") {
+    import at.forsyte.apalache.tla.lir.oper.{TlaBoolOper, TlaOper}
+
+    val boolTag = Typed(BoolT1)
+    val opTag = Typed(OperT1(Seq.empty, BoolT1))
+    val value = ValEx(TlaInt(42))(Typed(IntT1))
+    val equality = OperEx(TlaOper.eq, NameEx(primitiveValuedConst.name)(Typed(IntT1)), value)(boolTag)
+    val definition = TlaOperDecl("A", List.empty, equality)(opTag)
+    val call = OperEx(TlaOper.apply, NameEx("A")(opTag))(boolTag)
+    val alias = TlaOperDecl("B", List.empty, call)(opTag)
+    val aliasCall = OperEx(TlaOper.apply, NameEx("B")(opTag))(boolTag)
+    val required = LetInEx(aliasCall, definition, alias)(boolTag)
+    constInliner.buildConstMap(emptyConstMap)(required) shouldBe Map(primitiveValuedConst.name -> value)
+
+    val notRequired = Seq(
+        ValEx(TlaBool(true))(boolTag),
+        OperEx(TlaBoolOper.not, call)(boolTag),
+        OperEx(TlaBoolOper.or, call, ValEx(TlaBool(true))(boolTag))(boolTag),
+    )
+    notRequired.foreach { body =>
+      constInliner.buildConstMap(emptyConstMap)(LetInEx(body, definition)(boolTag)) shouldBe empty
+    }
+  }
+
+  test("buildConstMap propagates literal-valued operators") {
+    import at.forsyte.apalache.tla.lir.oper.TlaOper
+
+    val intTag = Typed(IntT1)
+    val boolTag = Typed(BoolT1)
+    val opTag = Typed(OperT1(Seq.empty, IntT1))
+    val value = ValEx(TlaInt(42))(intTag)
+    val definition = TlaOperDecl("Value", List.empty, value)(opTag)
+    val call = OperEx(TlaOper.apply, NameEx("Value")(opTag))(intTag)
+    val equality = OperEx(TlaOper.eq, NameEx(primitiveValuedConst.name)(intTag), call)(boolTag)
+    val input = LetInEx(equality, definition)(boolTag)
+    constInliner.buildConstMap(emptyConstMap)(input) shouldBe Map(primitiveValuedConst.name -> value)
   }
 
   test("buildConstMap doesn't extract constants from NameEx and ValEx") {
