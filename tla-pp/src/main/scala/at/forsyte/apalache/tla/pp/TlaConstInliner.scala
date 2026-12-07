@@ -17,15 +17,14 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
 
   type valMap = Map[String, ValEx]
 
-  // Extract only equalities required by ConstInit, not equalities merely mentioned in it.
+  /** Extend `initial` with bindings of the form `C = literal` asserted by `ConstInit` or one of its conjuncts. */
   def buildConstMap(initial: valMap)(ex: TlaEx): valMap = {
-    // Expand calls, rather than collecting bindings from definitions that may not be required to hold.
+    // A nullary operator can supply either the equality or its literal value.
     val inliner = new Inliner(tracker, new IncrementalRenaming(tracker), keepNullaryMono = false)
     collectConstMap(initial)(inliner.transformEx(ex))
   }
 
   private def collectConstMap(initial: valMap)(ex: TlaEx): valMap = ex match {
-    // We only inline primitive values, since ConstInit _may_ be arbitrarily complex
     case OperEx(TlaOper.eq, NameEx(c), v: ValEx) if constants.contains(c) =>
       initial.get(c) match {
         case None         => initial + (c -> v)
@@ -41,7 +40,7 @@ class TlaConstInliner(tracker: TransformationTracker, constants: Set[String]) {
       }
 
     case LetInEx(body, _*) =>
-      // Local definitions need not be used, let alone required to hold.
+      // Only the body of a LET expression must hold here.
       collectConstMap(initial)(body)
     case _ =>
       initial
