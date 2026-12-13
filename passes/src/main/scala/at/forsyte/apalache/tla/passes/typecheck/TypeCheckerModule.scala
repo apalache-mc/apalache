@@ -7,8 +7,8 @@ import at.forsyte.apalache.io.annotations.{AnnotationStoreProvider, PrettyWriter
 import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions, TypecheckerOptions, ValidatedTypecheckOptions}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir.storage.ChangeListener
-import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
 import at.forsyte.apalache.tla.lir.transformations.{TransformationListener, TransformationTracker}
+import at.forsyte.apalache.tla.passes.TransformationTrackerProvider
 import at.forsyte.apalache.tla.passes.imp.{SanyParserPass, SanyParserPassImpl}
 import com.google.inject.TypeLiteral
 
@@ -38,11 +38,11 @@ class TypeCheckerModule(options: ValidatedTypecheckOptions) extends ToolModule {
     bind(classOf[TlaWriterFactory])
       .to(classOf[PrettyWriterWithAnnotationsFactory])
 
-    // use the idle listener, as we do not need transformation tracking
-    bind(classOf[TransformationTracker])
-      .to(classOf[IdleTracker])
+    // transformation tracking
     bind(classOf[TransformationListener])
       .to(classOf[ChangeListener])
+    bind(classOf[TransformationTracker])
+      .toProvider(classOf[TransformationTrackerProvider])
 
     // Bind all passes
     bind(classOf[SanyParserPass]).to(classOf[SanyParserPassImpl])
