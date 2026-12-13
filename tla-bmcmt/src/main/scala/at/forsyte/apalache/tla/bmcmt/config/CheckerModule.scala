@@ -8,8 +8,7 @@ import at.forsyte.apalache.io.config._
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.bmcmt.analyses._
 import at.forsyte.apalache.tla.bmcmt.passes._
-import at.forsyte.apalache.tla.lir.storage.ChangeListener
-import at.forsyte.apalache.tla.lir.transformations.{TransformationListener, TransformationTracker}
+import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.passes.TransformationTrackerProvider
 import at.forsyte.apalache.tla.passes.assignments.{PrimingPass, PrimingPassImpl, TransitionPass, TransitionPassImpl}
 import at.forsyte.apalache.tla.passes.imp.{SanyParserPass, SanyParserPassImpl}
@@ -57,10 +56,6 @@ class CheckerModule(options: ValidatedCheckOptions) extends ToolModule {
       .to(classOf[PrettyWriterWithAnnotationsFactory])
 
     // transformation tracking
-    // TODO: the binding of TransformationListener should disappear in the future
-    bind(classOf[TransformationListener])
-      .to(classOf[ChangeListener])
-    // check TransformationTrackerProvider to find out which listeners the tracker is using
     bind(classOf[TransformationTracker])
       .toProvider(classOf[TransformationTrackerProvider])
 
