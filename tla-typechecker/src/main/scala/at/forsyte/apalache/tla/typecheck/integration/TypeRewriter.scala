@@ -1,10 +1,10 @@
 package at.forsyte.apalache.tla.typecheck.integration
 
-import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
+import at.forsyte.apalache.tla.lir.TypedPredefs._
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.oper.{TlaFunOper, TlaOper}
+import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.lir.values.TlaStr
-import TypedPredefs._
 import at.forsyte.apalache.tla.types.ModelValueHandler
 
 /**
@@ -57,7 +57,7 @@ class TypeRewriter(tracker: TransformationTracker, defaultTag: UID => TypeTag)(t
         OperEx(oper, newArgs: _*)(getOrDefault(ex.ID))
 
       case ex @ LetInEx(body, defs @ _*) =>
-        LetInEx(this(body), defs.map(applyToOperDecl): _*)(getOrDefault(ex.ID))
+        LetInEx(this (body), defs.map(tracker.trackOperDecl(applyToOperDecl)): _*)(getOrDefault(ex.ID))
 
       case NullEx =>
         throw new IllegalArgumentException(s"Applied TypeRewriter to NullEx")

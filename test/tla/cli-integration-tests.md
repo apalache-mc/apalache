@@ -436,7 +436,7 @@ $ rm output.tla
 
 ### typecheck --output=output.json Annotations succeeds
 
-And also check that it actually parses into JSON (see #1284)
+Check the JSON output (see #1284) and verify that no source location is unknown.
 
 ```sh
 $ apalache-mc typecheck --output=output.json Annotations.tla | sed 's/I@.*//'
@@ -453,6 +453,8 @@ $ cat output.json | head
       "name": "output",
       "declarations": [
         {
+$ grep UNKNOWN output.json
+[1]
 $ rm output.json
 ```
 
