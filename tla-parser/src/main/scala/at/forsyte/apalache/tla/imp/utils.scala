@@ -1,13 +1,12 @@
 package at.forsyte.apalache.tla.imp
 
+import at.forsyte.apalache.io.config.CommonOptions
 import at.forsyte.apalache.io.lir.{TlaWriter, TlaWriterFactory}
-import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.TlaModule
+import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
 import com.typesafe.scalalogging.Logger
 import org.apache.commons.io.FilenameUtils
-
-import at.forsyte.apalache.io.config.CommonOptions
 
 import java.nio.file.Path
 
@@ -19,7 +18,8 @@ object utils {
       output: Option[Path],
       writerFactory: TlaWriterFactory,
       logger: Logger,
-      sourceStore: SourceStore): Unit =
+      sourceStore: SourceStore,
+      changeListener: ChangeListener): Unit =
     output.foreach { outputPath =>
       val outfile = outputPath.toFile
       val outfileName = outfile.toString
@@ -45,7 +45,7 @@ object utils {
       }
       if (common.debug) {
         val sourceLocator =
-          SourceLocator(sourceStore.makeSourceMap, new ChangeListener())
+          SourceLocator(sourceStore.makeSourceMap, changeListener)
         module.operDeclarations.foreach(sourceLocator.checkConsistency)
       }
     }

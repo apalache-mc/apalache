@@ -1,29 +1,26 @@
 package at.forsyte.apalache.tla.passes.imp
 
-import at.forsyte.apalache.infra.{ExitCodes, PassOptionException}
 import at.forsyte.apalache.infra.passes.Pass.{PassFailure, PassResult}
+import at.forsyte.apalache.infra.{ExitCodes, PassOptionException}
+import at.forsyte.apalache.io.InputSource
+import at.forsyte.apalache.io.annotations.AnnotationParserError
 import at.forsyte.apalache.io.annotations.store._
-import at.forsyte.apalache.tla.lir.src.SourceStore
-import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaModule}
-import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
+import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions}
+import at.forsyte.apalache.io.json.DefaultTagJsonReader
+import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
-import at.forsyte.apalache.tla.imp.{utils, SanyImporter, SanyImporterException}
+import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
+import at.forsyte.apalache.tla.imp.{SanyException, SanyImporter, SanyImporterException, utils}
+import at.forsyte.apalache.tla.lir.src.SourceStore
+import at.forsyte.apalache.tla.lir.storage.ChangeListener
+import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
+import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaModule}
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
 
 import java.io.File
-import at.forsyte.apalache.io.InputSource
-import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions}
-
 import scala.io.Source
-import scala.util.Try
-import scala.util.Failure
-import scala.util.Success
-import at.forsyte.apalache.tla.imp.SanyException
-import at.forsyte.apalache.io.annotations.AnnotationParserError
-import at.forsyte.apalache.io.json.DefaultTagJsonReader
-import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
-import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
+import scala.util.{Failure, Success, Try}
 
 /**
  * Parsing TLA+ code with SANY.
@@ -35,6 +32,7 @@ class SanyParserPassImpl @Inject() (
     val commonOptions: CommonOptions,
     val moduleIoOptions: ModuleIoOptions,
     val sourceStore: SourceStore,
+    changeListener: ChangeListener,
     val annotationStore: AnnotationStore,
     val writerFactory: TlaWriterFactory)
     extends SanyParserPass with LazyLogging {
@@ -100,7 +98,15 @@ class SanyParserPassImpl @Inject() (
     // save the output
     writeOut(writerFactory, module)
     // write parser output to specified destination, if requested
-    utils.writeToOutput(module, commonOptions, moduleIoOptions.output, writerFactory, logger, sourceStore)
+    utils.writeToOutput(
+      module,
+      commonOptions,
+      moduleIoOptions.output,
+      writerFactory,
+      logger,
+      sourceStore,
+      changeListener,
+    )
     Right(())
   }
 

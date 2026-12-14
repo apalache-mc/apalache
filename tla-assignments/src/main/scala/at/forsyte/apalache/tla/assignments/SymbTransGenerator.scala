@@ -1,9 +1,9 @@
 package at.forsyte.apalache.tla.assignments
 
-import at.forsyte.apalache.tla.lir.{BoolT1, _}
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.lir.values.TlaBool
+import at.forsyte.apalache.tla.lir._
 
 import scala.collection.immutable.{SortedMap, SortedSet}
 
@@ -253,9 +253,7 @@ class SymbTransGenerator(tracker: TransformationTracker) {
 
       case ex @ LetInEx(body, defs @ _*) =>
         val slice = sliceWith(selection, allSelections)
-        val newDefs = defs.map { d =>
-          d.copy(body = slice(d.body))
-        } // filterNot { _.body == ValEx( TlaFalse ) } ?
+        val newDefs = defs.map(tracker.trackOperDecl(d => d.copy(body = slice(d.body))))
 
         val newBody = slice(body)
 

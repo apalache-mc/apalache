@@ -439,8 +439,7 @@ $ rm output.tla
 Check the JSON output (see #1284) and verify that no source location is unknown.
 
 ```sh
-$ apalache-mc typecheck --output=output.json Annotations.tla | sed 's/I@.*//'
-...
+$ apalache-mc typecheck --debug --output=output.json Annotations.tla 2>&1 | grep -E 'No source location|EXITCODE:'
 EXITCODE: OK
 $ cat output.json | head
 {
@@ -3972,11 +3971,16 @@ $ rm -rf ./test-out-dir
 
 ### output manager: write-intermediate files
 
+Check that every pass preserves source locations for nested `LET` definitions and the expression produced when
+optimizing an existential over a filtered set.
+
 ```sh
-$ apalache-mc check --out-dir=./test-out-dir --write-intermediate=true --length=0 Counter.tla | sed 's/[IEW]@.*//'
+$ apalache-mc check --out-dir=./test-out-dir --write-intermediate=true --length=0 --inv=TestExists TestSets.tla | sed 's/[IEW]@.*//'
 ...
 EXITCODE: OK
-$ find ./test-out-dir/Counter.tla/* -type f -exec basename {} \; | ./sort.sh
+$ grep -l UNKNOWN ./test-out-dir/TestSets.tla/*/intermediate/*.json
+[1]
+$ find ./test-out-dir/TestSets.tla/* -type f -exec basename {} \; | ./sort.sh
 00_OutSanyParser.json
 00_OutSanyParser.tla
 01_OutTypeCheckerSnowcat.json
@@ -4042,10 +4046,15 @@ $ rm -rf ./test-out-dir
 
 ### output manager: intermediate output can be written to specified run directory
 
+Check that assumptions, constant initialization, transitions and verification conditions retain their source locations
+in the intermediate JSON.
+
 ```sh
-$ apalache-mc check --out-dir=./test-out-dir --run-dir=./test-run-dir --write-intermediate=true --length=0 Counter.tla | sed 's/[IEW]@.*//'
+$ apalache-mc check --out-dir=./test-out-dir --run-dir=./test-run-dir --write-intermediate=true --length=0 --cinit=ConstInit --inv=Safety y2k_cinit.tla | sed 's/[IEW]@.*//'
 ...
 EXITCODE: OK
+$ grep -l UNKNOWN ./test-run-dir/intermediate/*.json
+[1]
 $ find ./test-run-dir -type f -exec basename {} \; | ./sort.sh
 00_OutSanyParser.json
 00_OutSanyParser.tla

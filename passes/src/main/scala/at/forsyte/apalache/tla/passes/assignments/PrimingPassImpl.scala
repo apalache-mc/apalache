@@ -5,8 +5,7 @@ import at.forsyte.apalache.infra.passes.Pass.PassResult
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.storage.BodyMapFactory
-import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
-import at.forsyte.apalache.tla.lir.transformations.decorateWithPrime
+import at.forsyte.apalache.tla.lir.transformations.{TransformationTracker, decorateWithPrime}
 import at.forsyte.apalache.tla.lir.transformations.standard._
 import at.forsyte.apalache.tla.types.tla
 import com.google.inject.Inject
@@ -31,29 +30,17 @@ class PrimingPassImpl @Inject() (
 
     val bodyMap = BodyMapFactory.makeFromDecls(declarations)
 
-    val cinitPrimed: Option[TlaOperDecl] = derivedPreds.cinit.map { name =>
-      val operatorBody = bodyMap(name).body
-      val primeTransformer = decorateWithPrime(constSet, tracker) // add primes to constants
-      val cinitPrimedName = name + "Primed"
-      logger.info(s"  > Introducing $cinitPrimedName for $name'")
-      val newBody = primeTransformer(deepCopy.deepCopyEx(operatorBody))
+    def prime(name: String, names: Set[String]): TlaOperDecl = {
+      val decl = bodyMap(name)
+      val primedName = name + "Primed"
+      logger.info(s"  > Introducing $primedName for $name'")
+      val newBody = decorateWithPrime(names, tracker)(deepCopy.deepCopyEx(decl.body))
       // Safe constructor: cannot be recursive
-      tla.decl(cinitPrimedName, tla.unchecked(newBody))
+      tracker.holdOperDecl(decl, tla.decl(primedName, tla.unchecked(newBody)))
     }
 
-    val initName = derivedPreds.init
-    val primeTransformer = decorateWithPrime(varSet, tracker)
-    val initPrimedName = initName + "Primed"
-    logger.info(s"  > Introducing $initPrimedName for $initName'")
-    // add primes to variables
-    val newBody = primeTransformer(
-        deepCopy.deepCopyEx(bodyMap(initName).body)
-    )
-
-    // Safe constructor: cannot be recursive
-    val initPrimed: Option[TlaOperDecl] = Some(tla.decl(initPrimedName, tla.unchecked(newBody)))
-
-    val newDeclarations: Seq[TlaDecl] = declarations ++ Seq(cinitPrimed, initPrimed).flatten
+    val cinitPrimed = derivedPreds.cinit.map(prime(_, constSet))
+    val newDeclarations = declarations ++ cinitPrimed :+ prime(derivedPreds.init, varSet)
     val newModule = tlaModule.copy(declarations = newDeclarations)
 
     writeOut(writerFactory, newModule)

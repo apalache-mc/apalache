@@ -1,11 +1,11 @@
 package at.forsyte.apalache.tla.pp
 
+import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.src.{SourceLocation, SourcePosition, SourceRegion}
 import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator, SourceMap}
 import at.forsyte.apalache.tla.lir.transformations.impl.TrackerWithListeners
 import at.forsyte.apalache.tla.lir.transformations.standard._
-import at.forsyte.apalache.tla.lir.transformations.{decorateWithPrime, TlaExTransformation, TransformationTracker}
-import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker, decorateWithPrime}
 import at.forsyte.apalache.tla.types.tla
 import org.junit.runner.RunWith
 import org.scalatest.funsuite.AnyFunSuite
@@ -138,11 +138,11 @@ class TestSourceLocator extends AnyFunSuite {
         ),
     )
 
-  // Collect the UID of this expression and every expression nested beneath it.
+  // Collect the UIDs of nested expressions and local declarations.
   private def allUidsBelow(ex: TlaEx): Set[UID] = ex match {
     case LetInEx(body, defs @ _*) =>
-      (body +: defs.map(_.body)).foldLeft(Set(ex.ID)) { (uids, child) =>
-        uids ++ allUidsBelow(child)
+      defs.foldLeft(allUidsBelow(body) + ex.ID) { (uids, decl) =>
+        uids + decl.ID ++ allUidsBelow(decl.body)
       }
     case OperEx(_, args @ _*) =>
       args.foldLeft(Set(ex.ID)) { (uids, child) =>
@@ -154,7 +154,7 @@ class TestSourceLocator extends AnyFunSuite {
 
   // Arbitrary assignment: every source expression gets a unique position derived from its UID.
   private val sourceMap: SourceMap =
-    (expressions.flatMap(allUidsBelow) ++ declarations.flatMap(d => allUidsBelow(d.body)))
+    (expressions.flatMap(allUidsBelow) ++ declarations.flatMap(d => allUidsBelow(d.body) + d.ID))
       .map(uid => uid -> generateLocation(uid))
       .toMap
 

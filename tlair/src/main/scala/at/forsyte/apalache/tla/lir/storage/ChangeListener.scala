@@ -1,7 +1,7 @@
 package at.forsyte.apalache.tla.lir.storage
 
 import at.forsyte.apalache.tla.lir.transformations.TransformationListener
-import at.forsyte.apalache.tla.lir.{LetInEx, OperEx, TlaDecl, TlaEx, UID}
+import at.forsyte.apalache.tla.lir._
 import com.google.inject.Singleton
 
 import scala.collection.mutable
@@ -26,7 +26,7 @@ import scala.collection.mutable
 class ChangeListener extends TransformationListener {
   private val map = new mutable.HashMap[UID, UID]()
 
-  private def conditionalInsert(ex: TlaEx, uid: UID): Unit =
+  private def insertIfNew(ex: Identifiable, uid: UID): Unit =
     if (!map.contains(ex.ID) && ex.ID != uid)
       map.update(ex.ID, uid)
 
@@ -37,13 +37,10 @@ class ChangeListener extends TransformationListener {
   private def inheritUID(ex: TlaEx, uid: UID): Unit = {
     ex match {
       case LetInEx(body, defs @ _*) =>
-        defs
-          .map {
-            _.body
-          }
-          .foreach {
-            inheritUID(_, uid)
-          }
+        defs.foreach { decl =>
+          insertIfNew(decl, uid)
+          inheritUID(decl.body, uid)
+        }
         inheritUID(body, uid)
 
       case OperEx(_, args @ _*) =>
@@ -52,7 +49,7 @@ class ChangeListener extends TransformationListener {
         }
       case _ => // noop
     }
-    conditionalInsert(ex, uid)
+    insertIfNew(ex, uid)
   }
 
   override def onTransformation(originEx: TlaEx, newEx: TlaEx): Unit = {

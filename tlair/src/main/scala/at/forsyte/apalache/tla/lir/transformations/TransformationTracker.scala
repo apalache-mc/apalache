@@ -71,6 +71,10 @@ trait TransformationTracker {
     trackEx(Function.const(to))(from)
   }
 
+  /** Record the source of a generated operator declaration, as `hold` does for expressions. */
+  def holdOperDecl(from: TlaOperDecl, to: TlaOperDecl): TlaOperDecl =
+    trackOperDecl(Function.const(to))(from)
+
   /**
    * <p>This adapter method takes an expression transformation and turns it into a declaration transformation that:</p>
    * <ol> <li>Copies the declaration body and applies the expression transformation to it, and</li> <li>Tracks the

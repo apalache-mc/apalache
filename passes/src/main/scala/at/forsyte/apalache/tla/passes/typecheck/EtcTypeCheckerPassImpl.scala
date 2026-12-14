@@ -2,16 +2,16 @@ package at.forsyte.apalache.tla.passes.typecheck
 
 import at.forsyte.apalache.infra.ExitCodes
 import at.forsyte.apalache.infra.passes.Pass.PassResult
-import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions, TypecheckerOptions}
 import at.forsyte.apalache.io.annotations.store.AnnotationStore
+import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions, TypecheckerOptions}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
-import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.imp.utils
 import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
 import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
-import at.forsyte.apalache.tla.typecheck.{MultiTypeCheckerListener, TypeCheckerTool}
 import at.forsyte.apalache.tla.typecheck.integration.{RecordingTypeCheckerListener, TypeRewriter}
+import at.forsyte.apalache.tla.typecheck.{MultiTypeCheckerListener, TypeCheckerTool}
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
 
@@ -76,6 +76,7 @@ class EtcTypeCheckerPassImpl @Inject() (
           writerFactory,
           logger,
           sourceStore,
+        changeListener,
       )
       Right(newModule)
     }

@@ -6,9 +6,8 @@ import at.forsyte.apalache.tla.lir.convenience._
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.lir.values.{TlaInt, TlaStr}
-
-import com.google.inject.Singleton
 import at.forsyte.apalache.tla.typecomp.ScopedBuilder
+import com.google.inject.Singleton
 
 /**
  * <p>Remove all annoying syntactic sugar.</p>
@@ -82,19 +81,21 @@ class Desugarer(
           tla.and(eqs: _*).typed(BoolT1)
       }
 
-    case OperEx(TlaActionOper.stutter, body, vars) =>
+    case ex@OperEx(TlaActionOper.stutter, body, vars) =>
       val builder = new ScopedBuilder
-      transform(builder.or(
-              builder.unchecked(body),
-              builder.unchanged(builder.unchecked(vars)),
-          ))
+      val expanded: TlaEx = builder.or(
+        builder.unchecked(body),
+        builder.unchanged(builder.unchecked(vars)),
+      )
+      transform(tracker.hold(ex, expanded))
 
-    case OperEx(TlaActionOper.nostutter, body, vars) =>
+    case ex@OperEx(TlaActionOper.nostutter, body, vars) =>
       val builder = new ScopedBuilder
-      transform(builder.and(
-              builder.unchecked(body),
-              builder.not(builder.unchanged(builder.unchecked(vars))),
-          ))
+      val expanded: TlaEx = builder.and(
+        builder.unchecked(body),
+        builder.not(builder.unchanged(builder.unchecked(vars))),
+      )
+      transform(tracker.hold(ex, expanded))
 
     case OperEx(TlaOper.eq, OperEx(TlaFunOper.tuple, largs @ _*), OperEx(TlaFunOper.tuple, rargs @ _*)) =>
       // <<e_1, ..., e_k>> = <<f_1, ..., f_n>>
@@ -179,7 +180,7 @@ class Desugarer(
       OperEx(op, args.map(transform): _*)(ex.typeTag)
 
     case ex @ LetInEx(body, defs @ _*) =>
-      LetInEx(transform(body), defs.map { d => d.copy(body = transform(d.body)) }: _*)(ex.typeTag)
+      LetInEx(transform(body), defs.map(tracker.trackOperDecl(d => d.copy(body = transform(d.body)))): _*)(ex.typeTag)
   }
 
   private def flattenTuplesInUnchanged(ex: TlaEx): Seq[TlaEx] = ex match {
@@ -432,7 +433,7 @@ class Desugarer(
       case NameEx(name) => if (!subs.contains(name)) e else subs(name)
 
       case LetInEx(body, defs @ _*) =>
-        val newDefs = defs.map(d => d.copy(body = rename(d.body)))
+        val newDefs = defs.map(tracker.trackOperDecl(d => d.copy(body = rename(d.body))))
         LetInEx(rename(body), newDefs: _*)(e.typeTag)
 
       case OperEx(op, args @ _*) =>

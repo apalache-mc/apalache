@@ -1,11 +1,11 @@
 package at.forsyte.apalache.tla.pp
 
-import at.forsyte.apalache.tla.lir.{OperT1, _}
+import at.forsyte.apalache.io.ConfigurationError
+import at.forsyte.apalache.tla.lir.TypedPredefs._
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.transformations.standard.{DeclarationSorter, ModuleByExTransformer, ReplaceFixed}
 import at.forsyte.apalache.tla.lir.transformations.{TlaModuleTransformation, TransformationTracker}
-import TypedPredefs._
-import at.forsyte.apalache.io.ConfigurationError
+import at.forsyte.apalache.tla.lir._
 import com.typesafe.scalalogging.LazyLogging
 
 /**
@@ -93,7 +93,7 @@ class ConstAndDefRewriter(tracker: TransformationTracker) extends TlaModuleTrans
       val name = constDecl.name
       val xform =
         ReplaceFixed(tracker).whenEqualsTo(NameEx(name)(tag), OperEx(TlaOper.apply, NameEx(name)(operTag))(tag))
-      val moduleXform = ModuleByExTransformer(xform)
+      val moduleXform = ModuleByExTransformer(tracker, xform)
       moduleXform(mod)
     }
 

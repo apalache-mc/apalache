@@ -1,7 +1,8 @@
 package at.forsyte.apalache.tla.lir.transformations.standard
 
 import at.forsyte.apalache.tla.lir._
-import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TlaModuleTransformation}
+import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
+import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TlaModuleTransformation, TransformationTracker}
 
 /**
  * This transformer uses a TlaExTransformer to modify the bodies of operator declarations inside a module.
@@ -10,11 +11,16 @@ import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TlaModu
  *   Igor Konnov
  */
 class ModuleByExTransformer(
+                             tracker: TransformationTracker,
     exTrans: TlaExTransformation,
-    applyTo: (TlaDecl => Boolean) = (_ => true))
+                             applyTo: TlaDecl => Boolean)
     extends TlaModuleTransformation {
+
+  def this(exTrans: TlaExTransformation, applyTo: TlaDecl => Boolean = _ => true) =
+    this(new IdleTracker, exTrans, applyTo)
+
   override def apply(mod: TlaModule): TlaModule = {
-    def mapOneDeclaration: TlaDecl => TlaDecl = {
+    val mapOneDeclaration = tracker.trackDecl {
       case d @ TlaOperDecl(_, _, body) =>
         val newBody = exTrans(body)
         if (newBody.ID == d.body.ID) {
@@ -47,6 +53,12 @@ class ModuleByExTransformer(
 }
 
 object ModuleByExTransformer {
+  def apply(
+             tracker: TransformationTracker,
+             exTrans: TlaExTransformation,
+             include: TlaDecl => Boolean = _ => true): ModuleByExTransformer =
+    new ModuleByExTransformer(tracker, exTrans, include)
+
   def apply(exTrans: TlaExTransformation): ModuleByExTransformer = {
     new ModuleByExTransformer(exTrans)
   }

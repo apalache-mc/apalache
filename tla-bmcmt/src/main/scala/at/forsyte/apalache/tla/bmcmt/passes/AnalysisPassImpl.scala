@@ -3,9 +3,9 @@ package at.forsyte.apalache.tla.bmcmt.passes
 import at.forsyte.apalache.infra.passes.Pass.PassResult
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.bmcmt.analyses._
-import at.forsyte.apalache.tla.lir.transformations.standard.ModuleByExTransformer
-import at.forsyte.apalache.tla.lir.transformations.{fromTouchToExTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.transformations.standard.ModuleByExTransformer
+import at.forsyte.apalache.tla.lir.transformations.{TransformationTracker, fromTouchToExTransformation}
 import at.forsyte.apalache.tla.pp.LetInOptimizer
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
@@ -35,7 +35,7 @@ class AnalysisPassImpl @Inject() (
     logger.info(" > Marking skolemizable existentials and sets to be expanded...")
     val marked = transformationSequence.foldLeft(module) { case (m, (name, tr)) =>
       logger.info("  > %s".format(name))
-      ModuleByExTransformer(tr).apply(m)
+      ModuleByExTransformer(tracker, tr).apply(m)
     }
 
     logger.info(" > Running analyzers...")

@@ -1,13 +1,12 @@
 package at.forsyte.apalache.tla.pp
 
 import at.forsyte.apalache.tla.lir.TypedPredefs._
+import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.convenience.tla
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.transformations.standard.{FlatLanguagePred, ReplaceFixed}
 import at.forsyte.apalache.tla.lir.transformations.{LanguageWatchdog, TlaExTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.lir.values.TlaBool
-import at.forsyte.apalache.tla.lir._
-
 import com.google.inject.Singleton
 
 /**
@@ -196,7 +195,8 @@ class Normalizer(tracker: TransformationTracker) extends TlaExTransformation {
     case letIn @ LetInEx(body, defs @ _*) =>
       // always normalize the bodies of the definitions
       def transformDef(decl: TlaOperDecl): TlaOperDecl = decl.copy(body = transform(decl.body))
-      val normalizedDefs = defs.map(transformDef)
+
+      val normalizedDefs = defs.map(tracker.trackOperDecl(transformDef))
 
       if (neg) {
         // a negation of the let body
@@ -269,9 +269,11 @@ class Normalizer(tracker: TransformationTracker) extends TlaExTransformation {
       tr(b)
     }
 
-    val negDefs = defs.withFilter { d => negOpers.contains(d.name) }.map { d =>
-      d.copy(name = negName(d.name), body = nnf(neg = true)(d.body))
-    }
+    val negDefs = defs
+      .withFilter { d => negOpers.contains(d.name) }
+      .map(tracker.trackOperDecl { d =>
+        d.copy(name = negName(d.name), body = nnf(neg = true)(d.body))
+      })
 
     val newDefs = defs ++ negDefs
 
