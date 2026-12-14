@@ -1,20 +1,18 @@
 package at.forsyte.apalache.tla.passes.pp
 
 import at.forsyte.apalache.infra.ExitCodes
+import at.forsyte.apalache.infra.passes.DerivedPredicates
 import at.forsyte.apalache.infra.passes.Pass.PassResult
+import at.forsyte.apalache.io.config.CommonOptions
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir.src.SourceStore
-import at.forsyte.apalache.tla.lir.{TlaDecl, TlaModule, TlaOperDecl, UID}
 import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
-import at.forsyte.apalache.tla.lir.transformations.{
-  LanguagePred, PredResultFail, PredResultOk, TlaModuleTransformation, TransformationTracker,
-}
 import at.forsyte.apalache.tla.lir.transformations.standard.{
   IncrementalRenaming, ModuleByExTransformer, PrimePropagation,
 }
-import at.forsyte.apalache.infra.passes.DerivedPredicates
+import at.forsyte.apalache.tla.lir.transformations._
+import at.forsyte.apalache.tla.lir.{TlaDecl, TlaModule, TlaOperDecl, UID}
 import com.typesafe.scalalogging.LazyLogging
-import at.forsyte.apalache.io.config.CommonOptions
 
 abstract class PreproPassPartial(
     val commonOptions: CommonOptions,
@@ -82,7 +80,7 @@ abstract class PreproPassPartial(
       lPred: LanguagePred): PassResult = {
     val afterModule = applyTx(tlaModule, transformationSequence, postRename)
 
-    checkLocations(tlaModule)
+    checkLocations(afterModule)
 
     postLanguageCheck(afterModule, lPred)
   }
@@ -93,7 +91,7 @@ abstract class PreproPassPartial(
       case TlaOperDecl(name, _, _) => cinitName != name
       case _                       => true
     }
-    ModuleByExTransformer(new PrimePropagation(tracker, varSet), includeAllButConstInit)
+    ModuleByExTransformer(tracker, new PrimePropagation(tracker, varSet), includeAllButConstInit)
   }
 
   private def findLoc(id: UID): String = {

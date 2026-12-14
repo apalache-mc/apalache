@@ -2,12 +2,12 @@ package at.forsyte.apalache.tla.pp
 
 import at.forsyte.apalache.tla.lir.TypedPredefs.TypeTagAsTlaType1
 import at.forsyte.apalache.tla.lir.oper.TlaOper
-import at.forsyte.apalache.tla.lir.{TlaEx, _}
 import at.forsyte.apalache.tla.lir.storage.BodyMap
 import at.forsyte.apalache.tla.lir.transformations.standard.{
   DeclarationSorter, DeepCopy, IncrementalRenaming, ReplaceFixed,
 }
 import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker}
+import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.pp.Inliner.{DeclFilter, FilterFun}
 import at.forsyte.apalache.tla.types.{EqClass, Substitution, TypeUnifier, TypeVarPool}
 
@@ -201,7 +201,7 @@ class Inliner(
 
     // To make a local definition, we use a fresh name, derived from the original name, but renamed to get a fresh $N
     val newName = renaming.apply(NameEx(callee.name)(callee.typeTag)).asInstanceOf[NameEx].name
-    val newLocalDecl = TlaOperDecl(newName, callee.formalParams, newBody)(tpTag)
+    val newLocalDecl = tracker.holdOperDecl(callee, TlaOperDecl(newName, callee.formalParams, newBody)(tpTag))
 
     LetInEx(NameEx(newName)(tpTag), newLocalDecl)(tpTag)
   }

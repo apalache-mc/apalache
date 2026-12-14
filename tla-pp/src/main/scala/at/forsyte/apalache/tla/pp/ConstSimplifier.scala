@@ -25,9 +25,9 @@ class ConstSimplifier(tracker: TransformationTracker) extends ConstSimplifierBas
       simplifyShallow(OperEx(oper, args.map(rewriteDeep): _*)(ex.typeTag))
 
     case ex @ LetInEx(body, defs @ _*) =>
-      val newDefs = defs.map { d =>
+      val newDefs = defs.map(tracker.trackOperDecl { d =>
         TlaOperDecl(d.name, d.formalParams, simplify(d.body))(d.typeTag)
-      }
+      })
       LetInEx(simplify(body), newDefs: _*)(ex.typeTag)
 
     case ex => ex

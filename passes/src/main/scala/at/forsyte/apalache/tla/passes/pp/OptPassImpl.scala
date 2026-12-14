@@ -39,7 +39,7 @@ class OptPassImpl @Inject() (
     logger.info(" > Applying optimizations:")
     val optimized = transformationSequence.foldLeft(module) { case (m, tr) =>
       logger.info("  > %s".format(tr.getClass.getSimpleName))
-      ModuleByExTransformer(tr).apply(m)
+      ModuleByExTransformer(tracker, tr).apply(m)
     }
 
     // dump the result of preprocessing

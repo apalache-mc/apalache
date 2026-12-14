@@ -112,7 +112,7 @@ class ExpansionMarker @Inject() (tracker: TransformationTracker) extends TlaExTr
       def mapDef(df: TlaOperDecl) = df.copy(body = transform(shallExpand)(df.body))
 
       val tag = ex.typeTag
-      LetInEx(transform(shallExpand)(body), defs.map(mapDef): _*)(tag)
+      LetInEx(transform(shallExpand)(body), defs.map(tracker.trackOperDecl(mapDef)): _*)(tag)
 
     case ex @ OperEx(oper, args @ _*) =>
       // try to descend in the children, which may contain Boolean operations, e.g., { \E x \in S: P }

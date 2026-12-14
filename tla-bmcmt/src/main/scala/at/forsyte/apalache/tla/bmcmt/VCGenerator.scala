@@ -1,13 +1,13 @@
 package at.forsyte.apalache.tla.bmcmt
 
+import at.forsyte.apalache.io.config.Constants.TEMPORAL
 import at.forsyte.apalache.tla.lir.TypedPredefs._
+import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.convenience.tla
 import at.forsyte.apalache.tla.lir.oper.{ApalacheOper, TlaBoolOper, TlaOper}
 import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.lir.transformations.standard.{DeepCopy, ReplaceFixed}
-import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.pp.{NormalizedNames, TlaInputError}
-import at.forsyte.apalache.io.config.Constants.TEMPORAL
 import com.typesafe.scalalogging.LazyLogging
 
 import scala.annotation.tailrec
@@ -44,7 +44,8 @@ class VCGenerator(tracker: TransformationTracker) extends LazyLogging {
           val level = levelFinder.getLevelOfDecl(inv)
           level match {
             case TlaLevelConst | TlaLevelState | TlaLevelAction =>
-              TlaModule(module.name, module.declarations ++ introConditions(level, inv.body))
+              val conditions = introConditions(level, inv.body).map(tracker.holdOperDecl(inv, _))
+              TlaModule(module.name, module.declarations ++ conditions)
 
             case TlaLevelTemporal =>
               val message =
@@ -71,7 +72,8 @@ class VCGenerator(tracker: TransformationTracker) extends LazyLogging {
           // track the changes
           tracker.hold(body, positive.body)
           tracker.hold(body, negative.body)
-          TlaModule(module.name, module.declarations :+ positive :+ negative)
+          val conditions = Seq(positive, negative).map(tracker.holdOperDecl(traceInv, _))
+          TlaModule(module.name, module.declarations ++ conditions)
 
         case Some(decl: TlaOperDecl) =>
           val nparams = decl.formalParams.length
@@ -110,7 +112,7 @@ class VCGenerator(tracker: TransformationTracker) extends LazyLogging {
         val copy = DeepCopy(tracker)
         val viewDecl =
           TlaOperDecl(NormalizedNames.VC_VIEW, params, copy.deepCopyEx(body))(decl.typeTag)
-        TlaModule(module.name, module.declarations :+ viewDecl)
+        TlaModule(module.name, module.declarations :+ tracker.holdOperDecl(decl, viewDecl))
 
       case Some(decl @ _) =>
         val msg = s"Expected state view ${decl.name} to be an operator, found: " + decl

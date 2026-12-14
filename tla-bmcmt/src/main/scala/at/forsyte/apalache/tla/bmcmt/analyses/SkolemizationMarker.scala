@@ -68,7 +68,7 @@ class SkolemizationMarker @Inject() (tracker: TransformationTracker) extends Tla
         df.typeTag match {
           case Typed(OperT1(Seq(), BoolT1)) =>
             // Only if the let-definition returns a Boolean value, we have to worry about skolemization
-            Some(df.copy(body = transform(df.body), name = mkSkolemName(df.name)))
+            Some(tracker.holdOperDecl(df, df.copy(body = transform(df.body), name = mkSkolemName(df.name))))
 
           case _ =>
             None

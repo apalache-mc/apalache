@@ -1,16 +1,16 @@
 package at.forsyte.apalache.tla.passes.pp
 
+import at.forsyte.apalache.infra.passes.DerivedPredicates
 import at.forsyte.apalache.infra.passes.Pass.PassResult
-import at.forsyte.apalache.tla.lir.src.SourceStore
+import at.forsyte.apalache.io.config.CommonOptions
 import at.forsyte.apalache.io.lir.TlaWriterFactory
+import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.ChangeListener
 import at.forsyte.apalache.tla.lir.transformations.standard._
 import at.forsyte.apalache.tla.lir.transformations.{TlaModuleTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.lir.{ModuleProperty, TlaModule}
-import at.forsyte.apalache.tla.pp.{Desugarer, Keramelizer, Normalizer, SetMembershipSimplifier, UniqueNameGenerator}
+import at.forsyte.apalache.tla.pp._
 import com.google.inject.Inject
-import at.forsyte.apalache.io.config.CommonOptions
-import at.forsyte.apalache.infra.passes.DerivedPredicates
 
 /**
  * A preprocessing pass that simplifies TLA+ expression by running multiple transformation.
@@ -50,11 +50,12 @@ class PreproPassImpl @Inject() (
     val transformationSequence: List[(String, TlaModuleTransformation)] =
       List(
           ("PrimePropagation", createModuleTransformerForPrimePropagation(varSet)),
-          ("Desugarer", ModuleByExTransformer(Desugarer(gen, varSet, tracker))),
+          ("Desugarer", ModuleByExTransformer(tracker, Desugarer(gen, varSet, tracker))),
           ("UniqueRenamer", renaming.renameInModule),
-          ("Normalizer", ModuleByExTransformer(Normalizer(tracker))),
-          ("SetMembershipSimplifier", ModuleByExTransformer(SetMembershipSimplifier.beforeKeramelizer(gen, tracker))),
-          ("Keramelizer", ModuleByExTransformer(Keramelizer(gen, tracker))),
+          ("Normalizer", ModuleByExTransformer(tracker, Normalizer(tracker))),
+          ("SetMembershipSimplifier",
+              ModuleByExTransformer(tracker, SetMembershipSimplifier.beforeKeramelizer(gen, tracker))),
+          ("Keramelizer", ModuleByExTransformer(tracker, Keramelizer(gen, tracker))),
       )
 
     executeWithParams(tlaModule, transformationSequence, postRename = true, KeraLanguagePred())

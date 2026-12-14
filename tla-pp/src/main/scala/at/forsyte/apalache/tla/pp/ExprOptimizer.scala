@@ -239,9 +239,9 @@ class ExprOptimizer(nameGen: UniqueNameGenerator, tracker: TransformationTracker
    *   a transformed \exists expression
    */
   private def transformExistsOverSets: PartialFunction[TlaEx, TlaEx] = {
-    case OperEx(TlaBoolOper.exists, xe @ NameEx(_), OperEx(TlaSetOper.filter, ye @ NameEx(y), s, e), g) =>
+    case ex @ OperEx(TlaBoolOper.exists, xe @ NameEx(_), OperEx(TlaSetOper.filter, ye @ NameEx(y), s, e), g) =>
       // \E x \in {y \in S: e}: g becomes \E y \in S: e /\ g [x replaced with y]
-      val eAndG = tla.and(e, g).typed(BoolT1)
+      val eAndG = tracker.hold(ex, tla.and(e, g).typed(BoolT1))
       val newPred =
         ReplaceFixed(tracker).whenEqualsTo(xe, NameEx(y)(ye.typeTag)).apply(eAndG)
       val result = OperEx(TlaBoolOper.exists, NameEx(y)(ye.typeTag), s, newPred)(boolTag)

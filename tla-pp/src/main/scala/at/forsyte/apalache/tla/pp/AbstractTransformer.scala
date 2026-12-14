@@ -40,7 +40,7 @@ abstract class AbstractTransformer(tracker: TransformationTracker) extends TlaEx
     case letInEx @ LetInEx(body, defs @ _*) =>
       def mapDecl(d: TlaOperDecl): TlaOperDecl = d.copy(body = transform(d.body))
 
-      LetInEx(transform(body), defs.map(mapDecl): _*)(letInEx.typeTag)
+      LetInEx(transform(body), defs.map(tracker.trackOperDecl(mapDecl)): _*)(letInEx.typeTag)
 
     case ex =>
       transformOneLevel(ex)

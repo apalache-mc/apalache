@@ -4,7 +4,6 @@ import at.forsyte.apalache.tla.lir.TypedPredefs._
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TransformationTracker}
 import at.forsyte.apalache.tla.types.Substitution
-
 import com.google.inject.Singleton
 
 /**
@@ -55,7 +54,7 @@ class TypeSubstitutor(tracker: TransformationTracker, sub: Substitution) extends
 
       val genericType = letInEx.typeTag.asTlaType1()
       val reducedType = sub.subRec(genericType)
-      LetInEx(transform(body), defs.map(mapDecl): _*)(Typed(reducedType))
+      LetInEx(transform(body), defs.map(tracker.trackOperDecl(mapDecl)): _*)(Typed(reducedType))
 
     case ex =>
       val genericType = ex.typeTag.asTlaType1()

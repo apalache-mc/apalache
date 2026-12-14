@@ -1,19 +1,18 @@
 package at.forsyte.apalache.tla.passes.assignments
 
+import at.forsyte.apalache.infra.passes.DerivedPredicates
 import at.forsyte.apalache.infra.passes.Pass.PassResult
-import at.forsyte.apalache.tla.assignments._
-import at.forsyte.apalache.tla.lir.findBodyOf
-import at.forsyte.apalache.tla.lir.src.SourceStore
-import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.io.lir.TlaWriterFactory
+import at.forsyte.apalache.tla.assignments._
+import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.{BodyMapFactory, ChangeListener, SourceLocator}
 import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.lir.transformations.standard.IncrementalRenaming
 import at.forsyte.apalache.tla.pp.NormalizedNames
+import at.forsyte.apalache.tla.types.tla
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
-import at.forsyte.apalache.infra.passes.DerivedPredicates
-import at.forsyte.apalache.tla.types.tla
 
 /**
  * This pass finds symbolic transitions in Init and Next.
@@ -37,11 +36,11 @@ class TransitionPassImpl @Inject() (
     val operMap = BodyMapFactory.makeFromDecls(operDecls)
 
     def extractTransitions(varSet: Set[String], inOperName: String, outOperName: String): Seq[TlaOperDecl] = {
-      val primedName = findBodyOf(inOperName, operDecls: _*)
-      val transitionPairs = SmtFreeSymbolicTransitionExtractor(tracker, sourceLoc)(varSet, primedName, operMap)
+      val source = operMap(inOperName)
+      val transitionPairs = SmtFreeSymbolicTransitionExtractor(tracker, sourceLoc)(varSet, source.body, operMap)
       // sort the transitions by their identifiers, to make sure we have determinism
       val sortedTransitions = transitionPairs.map(_._2).sortBy(_.ID.id)
-      ModuleAdapter.exprsToOperDefs(outOperName, sortedTransitions)
+      ModuleAdapter.exprsToOperDefs(outOperName, sortedTransitions).map(tracker.holdOperDecl(source, _))
     }
 
     // extract transitions from InitPrimed
@@ -74,8 +73,10 @@ class TransitionPassImpl @Inject() (
                 cinitName + "Primed",
                 "", // outName doesn't matter, we're merging them
             )
-          val cinitMonolyth: TlaEx = tla.and(cinitTransitions.map { d => tla.unchecked(d.body) }: _*)
-          Seq(ModuleAdapter.exprToOperDef(NormalizedNames.CONST_INIT, cinitMonolyth))
+          val cinitMonolith: TlaEx = tla.and(cinitTransitions.map { d => tla.unchecked(d.body) }: _*)
+          val source = operMap(cinitName + "Primed")
+          val body = tracker.hold(source.body, cinitMonolith)
+          Seq(tracker.holdOperDecl(source, ModuleAdapter.exprToOperDef(NormalizedNames.CONST_INIT, body)))
       }
 
     // Add the constants, variables, and assumptions; then add CInit, Init*, Next*; then add verification conditions.

@@ -1,10 +1,10 @@
 package at.forsyte.apalache.tla.passes.pp
 
 import at.forsyte.apalache.infra.passes.Pass.PassResult
-import at.forsyte.apalache.tla.lir.{ModuleProperty, TlaModule, TlaOperDecl}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.lir.transformations.standard._
+import at.forsyte.apalache.tla.lir.{ModuleProperty, TlaModule, TlaOperDecl}
 import at.forsyte.apalache.tla.pp.{Desugarer, UniqueNameGenerator}
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
@@ -37,7 +37,7 @@ class DesugarerPassImpl @Inject() (
     val operDefs = input.operDeclarations.collect {
       case TlaOperDecl(name, params, body) if params.isEmpty => name -> body
     }.toMap
-    val output = ModuleByExTransformer(Desugarer(gen, varNames, tracker, operDefs))(input)
+    val output = ModuleByExTransformer(tracker, Desugarer(gen, varNames, tracker, operDefs))(input)
 
     // dump the result of preprocessing
     writeOut(writerFactory, output)
