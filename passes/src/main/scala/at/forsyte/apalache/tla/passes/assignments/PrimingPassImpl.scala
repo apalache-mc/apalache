@@ -5,7 +5,7 @@ import at.forsyte.apalache.infra.passes.Pass.PassResult
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.storage.BodyMapFactory
-import at.forsyte.apalache.tla.lir.transformations.{TransformationTracker, decorateWithPrime}
+import at.forsyte.apalache.tla.lir.transformations.{decorateWithPrime, TransformationTracker}
 import at.forsyte.apalache.tla.lir.transformations.standard._
 import at.forsyte.apalache.tla.types.tla
 import com.google.inject.Inject

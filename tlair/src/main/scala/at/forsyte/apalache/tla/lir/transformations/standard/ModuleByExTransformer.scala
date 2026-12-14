@@ -11,9 +11,9 @@ import at.forsyte.apalache.tla.lir.transformations.{TlaExTransformation, TlaModu
  *   Igor Konnov
  */
 class ModuleByExTransformer(
-                             tracker: TransformationTracker,
+    tracker: TransformationTracker,
     exTrans: TlaExTransformation,
-                             applyTo: TlaDecl => Boolean)
+    applyTo: TlaDecl => Boolean)
     extends TlaModuleTransformation {
 
   def this(exTrans: TlaExTransformation, applyTo: TlaDecl => Boolean = _ => true) =
@@ -54,9 +54,9 @@ class ModuleByExTransformer(
 
 object ModuleByExTransformer {
   def apply(
-             tracker: TransformationTracker,
-             exTrans: TlaExTransformation,
-             include: TlaDecl => Boolean = _ => true): ModuleByExTransformer =
+      tracker: TransformationTracker,
+      exTrans: TlaExTransformation,
+      include: TlaDecl => Boolean = _ => true): ModuleByExTransformer =
     new ModuleByExTransformer(tracker, exTrans, include)
 
   def apply(exTrans: TlaExTransformation): ModuleByExTransformer = {

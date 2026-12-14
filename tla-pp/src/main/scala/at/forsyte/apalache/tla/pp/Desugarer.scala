@@ -81,19 +81,19 @@ class Desugarer(
           tla.and(eqs: _*).typed(BoolT1)
       }
 
-    case ex@OperEx(TlaActionOper.stutter, body, vars) =>
+    case ex @ OperEx(TlaActionOper.stutter, body, vars) =>
       val builder = new ScopedBuilder
       val expanded: TlaEx = builder.or(
-        builder.unchecked(body),
-        builder.unchanged(builder.unchecked(vars)),
+          builder.unchecked(body),
+          builder.unchanged(builder.unchecked(vars)),
       )
       transform(tracker.hold(ex, expanded))
 
-    case ex@OperEx(TlaActionOper.nostutter, body, vars) =>
+    case ex @ OperEx(TlaActionOper.nostutter, body, vars) =>
       val builder = new ScopedBuilder
       val expanded: TlaEx = builder.and(
-        builder.unchecked(body),
-        builder.not(builder.unchanged(builder.unchecked(vars))),
+          builder.unchecked(body),
+          builder.not(builder.unchanged(builder.unchecked(vars))),
       )
       transform(tracker.hold(ex, expanded))
 

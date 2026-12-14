@@ -76,7 +76,7 @@ class EtcTypeCheckerPassImpl @Inject() (
           writerFactory,
           logger,
           sourceStore,
-        changeListener,
+          changeListener,
       )
       Right(newModule)
     }

@@ -50,12 +50,12 @@ class PreproPassImpl @Inject() (
     val transformationSequence: List[(String, TlaModuleTransformation)] =
       List(
           ("PrimePropagation", createModuleTransformerForPrimePropagation(varSet)),
-        ("Desugarer", ModuleByExTransformer(tracker, Desugarer(gen, varSet, tracker))),
+          ("Desugarer", ModuleByExTransformer(tracker, Desugarer(gen, varSet, tracker))),
           ("UniqueRenamer", renaming.renameInModule),
-        ("Normalizer", ModuleByExTransformer(tracker, Normalizer(tracker))),
-        ("SetMembershipSimplifier",
-          ModuleByExTransformer(tracker, SetMembershipSimplifier.beforeKeramelizer(gen, tracker))),
-        ("Keramelizer", ModuleByExTransformer(tracker, Keramelizer(gen, tracker))),
+          ("Normalizer", ModuleByExTransformer(tracker, Normalizer(tracker))),
+          ("SetMembershipSimplifier",
+              ModuleByExTransformer(tracker, SetMembershipSimplifier.beforeKeramelizer(gen, tracker))),
+          ("Keramelizer", ModuleByExTransformer(tracker, Keramelizer(gen, tracker))),
       )
 
     executeWithParams(tlaModule, transformationSequence, postRename = true, KeraLanguagePred())

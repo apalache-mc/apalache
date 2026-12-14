@@ -7,7 +7,9 @@ import at.forsyte.apalache.io.config.CommonOptions
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
-import at.forsyte.apalache.tla.lir.transformations.standard.{IncrementalRenaming, ModuleByExTransformer, PrimePropagation}
+import at.forsyte.apalache.tla.lir.transformations.standard.{
+  IncrementalRenaming, ModuleByExTransformer, PrimePropagation,
+}
 import at.forsyte.apalache.tla.lir.transformations._
 import at.forsyte.apalache.tla.lir.{TlaDecl, TlaModule, TlaOperDecl, UID}
 import com.typesafe.scalalogging.LazyLogging

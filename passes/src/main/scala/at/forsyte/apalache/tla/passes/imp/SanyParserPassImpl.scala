@@ -10,7 +10,7 @@ import at.forsyte.apalache.io.json.DefaultTagJsonReader
 import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
-import at.forsyte.apalache.tla.imp.{SanyException, SanyImporter, SanyImporterException, utils}
+import at.forsyte.apalache.tla.imp.{utils, SanyException, SanyImporter, SanyImporterException}
 import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.ChangeListener
 import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
@@ -99,13 +99,13 @@ class SanyParserPassImpl @Inject() (
     writeOut(writerFactory, module)
     // write parser output to specified destination, if requested
     utils.writeToOutput(
-      module,
-      commonOptions,
-      moduleIoOptions.output,
-      writerFactory,
-      logger,
-      sourceStore,
-      changeListener,
+        module,
+        commonOptions,
+        moduleIoOptions.output,
+        writerFactory,
+        logger,
+        sourceStore,
+        changeListener,
     )
     Right(())
   }

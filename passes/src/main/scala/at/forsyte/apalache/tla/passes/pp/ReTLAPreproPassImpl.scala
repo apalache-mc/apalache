@@ -38,10 +38,10 @@ class ReTLAPreproPassImpl @Inject() (
 
     val transformationSequence: List[(String, TlaModuleTransformation)] =
       List(
-        ("UnchangedUnroll", ModuleByExTransformer(tracker, SimpleUnchangedUnroller(tracker))),
+          ("UnchangedUnroll", ModuleByExTransformer(tracker, SimpleUnchangedUnroller(tracker))),
           ("PrimePropagation", createModuleTransformerForPrimePropagation(varSet)),
           ("UniqueRenamer", renaming.renameInModule),
-        ("Normalizer", ModuleByExTransformer(tracker, Normalizer(tracker))),
+          ("Normalizer", ModuleByExTransformer(tracker, Normalizer(tracker))),
       )
 
     // Doesn't need a postRename, since Normalizer won't introduce bound vars
