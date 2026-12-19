@@ -373,6 +373,21 @@ $ apalache-mc parse --output=result.json <myspec>.tla
 
 will write the IR to the file `result.json`.
 
+By default, `parse` flattens the specification into a single module. To keep the
+modules, `EXTENDS` and `INSTANCE` as they are written, add `--no-flatten`:
+
+```bash
+$ apalache-mc parse --no-flatten --output=result.json <myspec>.tla
+```
+
+The JSON file then contains every module of the specification. Dependencies come
+first and the root module comes last. Each module holds only its own declarations, in
+source order, and lists the modules it extends in `extends`. Each `INSTANCE`
+becomes a `TlaInstanceDecl`, and the operators refer to instantiated operators by
+names such as `I!Op`, see the [JSON serialization format][]. This output is meant for
+other tools: Apalache cannot read it back, and `--no-flatten` requires `--output`
+with a `.json` file and a specification without inner modules.
+
 [alternative SMT encoding using arrays]: ../adr/011adr-smt-arrays.md
 [Enumeration of counterexamples]: ./principles/enumeration.md
 [JSON serialization format]: ../adr/005adr-json.md

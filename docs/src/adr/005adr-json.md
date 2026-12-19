@@ -27,6 +27,7 @@ The following classes are serializable:
     * Operator declarations `TlaOperDecl`
     * Assumption declarations `TlaAssumeDecl`
     * Theorem declarations `TlaTheoremDecl`
+    * Instance declarations `TlaInstanceDecl`, only in the output of `parse --no-flatten`
 
 1. TLA+ modules, see [TlaModule][]
 
@@ -130,6 +131,26 @@ Example:
     ...]
 }
 ```
+
+### Unflattened modules
+
+The output of `apalache-mc parse --no-flatten` keeps `EXTENDS` and `INSTANCE`. Its `modules`
+array has every module of the specification, in dependency order, with the root module last.
+A `TlaModule` that extends other modules has the optional field `extends`, the list of their names.
+The instance `I(p) == INSTANCE M WITH c <- e` is serialized as follows, where `name` is absent
+for an unnamed `INSTANCE M`, and `substitutions` include the implicit ones, such as `x <- x`:
+```
+{
+  "kind": "TlaInstanceDecl",
+  "type": "Untyped",
+  "name": "I",
+  "module": "M",
+  "isLocal": false,
+  "formalParams": [ { "kind": "OperParam", "name": "p", "arity": 0 } ],
+  "substitutions": [ { "name": "c", "value": <the serialization of e> } ]
+}
+```
+Apalache does not import this form back.
 
 ## 6. General serialization rules
 

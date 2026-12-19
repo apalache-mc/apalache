@@ -30,10 +30,14 @@ final case class CommandInitializationOptions(
     source: Option[InputSource])
     extends ValidatedOptions
 
-/** Input and output values injected into the frontend passes. */
+/**
+ * Input and output values injected into the frontend passes. With `flatten = false`, the parser writes the modules with
+ * EXTENDS and INSTANCE kept to the JSON output, see `parse --no-flatten`.
+ */
 final case class ModuleIoOptions(
     source: InputSource,
-    output: Option[Path])
+    output: Option[Path],
+    flatten: Boolean = true)
     extends ValidatedOptions
 
 /** Validated type-inference settings. */

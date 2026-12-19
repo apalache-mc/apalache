@@ -26,6 +26,9 @@ class ParseCmd
           "file to which the parsed source is written (.tla or .json)",
           configDefaults.output,
       ))
+  var noFlatten: Boolean = opt[Boolean](name = "no-flatten", default = false,
+      description = "keep the modules, EXTENDS and INSTANCE in the output instead of flattening them into one module,"
+        + " requires --output=<file>.json, default: false")
 
   override def toConfig: ConfigParseResult[ApalacheConfig] = {
     val base = super.toConfig
@@ -50,7 +53,7 @@ class ParseCmd
   override def run(config: ApalacheConfig): Either[(TExitCode, String), String] = {
     runWithOptions(ApalacheConfigResolver.resolveParse(config)) { options =>
       logger.info("Parse " + file)
-      PassChainExecutor(new ParserModule(options)).run() match {
+      PassChainExecutor(new ParserModule(options, flatten = !noFlatten)).run() match {
         case Right(m) =>
           Right(s"Parsed successfully\nRoot module: ${m.name} with ${m.declarations.length} declarations.")
         case Left(failure) => Left(failure.exitCode, "Parser has failed")

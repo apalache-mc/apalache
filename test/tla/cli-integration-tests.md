@@ -381,6 +381,36 @@ $ cat output.json | head
 $ rm output.json
 ```
 
+### parse --no-flatten keeps EXTENDS and INSTANCE
+
+The modules come in dependency order, and the root module is the last one.
+
+```sh
+$ apalache-mc parse --no-flatten --output=output.json y2k_instance.tla | sed 's/I@.*//'
+...
+EXITCODE: OK
+$ grep -A1 '"kind": "TlaModule"' output.json | grep '"name"'
+      "name": "Naturals",
+      "name": "Integers",
+      "name": "y2k",
+      "name": "y2k_instance",
+$ grep -A2 '"kind": "TlaInstanceDecl"' output.json
+          "kind": "TlaInstanceDecl",
+          "module": "y2k",
+          "isLocal": false,
+$ rm output.json
+```
+
+### parse --no-flatten requires a JSON output
+
+```sh
+$ apalache-mc parse --no-flatten y2k_instance.tla | sed -e 's/I@.*//' -e 's/E@.*//'
+...
+Parsing error: --no-flatten requires a .tla file and --output=<file>.json
+...
+EXITCODE: ERROR (255)
+```
+
 ### parse on an ITF file fails with an error
 
 Check that we give an informative error if a user tries to invoke `parse` on a

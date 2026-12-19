@@ -5,7 +5,7 @@ import at.forsyte.apalache.tla.imp.src.SourceLocation
 import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir._
 import com.typesafe.scalalogging.LazyLogging
-import tla2sany.semantic.{InstanceNode, ModuleNode, OpDefNode}
+import tla2sany.semantic.{FormalParamNode, InstanceNode, ModuleNode, OpDefNode, Subst}
 
 import scala.jdk.CollectionConverters._
 import UntypedPredefs._
@@ -13,12 +13,18 @@ import UntypedPredefs._
 /**
  * Translate a tla2tools ModuleNode to a TlaModule.
  *
+ * @param flatten
+ *   if true, the module contains the declarations that come from EXTENDS and INSTANCE, as SANY gives them. If false,
+ *   the module contains only its own declarations, the names of the modules it extends, and a [[TlaInstanceDecl]] per
+ *   INSTANCE. The operator bodies are the same in both cases.
+ *
  * @author
  *   konnov
  */
 class ModuleTranslator(
     sourceStore: SourceStore,
-    annotationStore: AnnotationStore)
+    annotationStore: AnnotationStore,
+    flatten: Boolean = true)
     extends LazyLogging {
   private val annotationExtractor = new AnnotationExtractor(annotationStore)
 
@@ -105,7 +111,78 @@ class ModuleTranslator(
 
     // filter out the aliases, keep only the user definitions and declarations
     val actualDefs = context.declarations.collect({ case DeclUnit(d) => d })
-    new TlaModule(node.getName.toString, actualDefs)
+    if (flatten) {
+      new TlaModule(node.getName.toString, actualDefs)
+    } else {
+      unflatten(node, context, actualDefs)
+    }
+  }
+
+  /**
+   * Keep only the declarations that are written in this module, and add the names of the extended modules and the
+   * instance declarations. SANY lists the declarations of the extended modules in `node` too, as the same objects, and
+   * marks the instantiated operator definitions with a source.
+   */
+  private def unflatten(node: ModuleNode, context: Context, actualDefs: Seq[TlaDecl]): TlaModule = {
+    if (node.getInnerModules.nonEmpty) {
+      throw new SanyImporterException(
+          s"Module ${node.getName} contains inner modules, which cannot be translated without flattening."
+            + " Put each module in a file of its own."
+      )
+    }
+    // all modules that `node` extends, directly or not
+    val extended = node.getExtendedModuleSet(true).asScala.toSeq
+    // The nodes of this module that do not come from an extended module. SANY nodes are compared by identity.
+    def own[A](nodesOf: ModuleNode => Array[A]): Seq[A] = {
+      val inherited = extended.flatMap(nodesOf(_)).toSet
+      nodesOf(node).toSeq.filterNot(inherited.contains)
+    }
+
+    val ownNames = (own(_.getConstantDecls).map(_.getName.toString)
+      ++ own(_.getVariableDecls).map(_.getName.toString)
+      ++ own(_.getOpDefs).filterNot(_.hasSource).map(_.getName.toString)).toSet
+    // translate() pushes the assumptions in the order of node.getAssumptions, after all other declarations
+    val assumes = node.getAssumptions.toSeq.zip(actualDefs.collect { case d: TlaAssumeDecl => d })
+    val ownAssumes = own(_.getAssumptions).toSet
+    val ownAssumeDecls = assumes.collect { case (a, d) if ownAssumes.contains(a) => d }
+    val ownDecls = actualDefs.filter {
+      case d: TlaAssumeDecl => ownAssumeDecls.exists(_ eq d)
+      case d                => ownNames.contains(d.name)
+    }
+
+    val instances = own(_.getInstances).map(translateInstance(context, _))
+    // TLA+ requires a definition to come before its uses, so the source order is a dependency order.
+    // It also places each INSTANCE before the operators that use it, which no name-based sorting could do
+    // for an unnamed INSTANCE.
+    val inSourceOrder = (ownDecls ++ instances).sortBy { d =>
+      sourceStore.find(d.ID).map(loc => (loc.region.start.line, loc.region.start.column)).getOrElse((Int.MaxValue, 0))
+    }
+    // only the modules in the EXTENDS of `node`
+    val extendsNames = node.getExtendedModuleSet(false).asScala.map(_.getName.toString).toSeq.sorted
+    TlaModule(node.getName.toString, inSourceOrder, extendsNames)
+  }
+
+  private def translateInstance(context: Context, inst: InstanceNode): TlaInstanceDecl = {
+    // tla2tools does not offer getters for the parameters and substitutions of an instance
+    def field[A](name: String): A = {
+      val f = classOf[InstanceNode].getDeclaredField(name)
+      f.setAccessible(true)
+      f.get(inst).asInstanceOf[A]
+    }
+    val exprTranslator = ExprOrOpArgNodeTranslator(sourceStore, annotationStore, context, OutsideRecursion())
+    val params = field[Array[FormalParamNode]]("params").toList.map(FormalParamTranslator().translate)
+    val substs = field[Array[Subst]]("substs").toSeq.map { s =>
+      s.getOp.getName.toString -> exprTranslator.translate(s.getExpr)
+    }
+    val decl = TlaInstanceDecl(
+        Option(inst.getName).map(_.toString),
+        params,
+        inst.getModule.getName.toString,
+        substs,
+        inst.isLocal,
+    )
+    sourceStore.add(decl.ID, SourceLocation(inst.getLocation))
+    decl
   }
 
   private def addAliasesOfBuiltins(
@@ -211,7 +288,8 @@ object ModuleTranslator {
 
   def apply(
       sourceStore: SourceStore,
-      annotationStore: AnnotationStore): ModuleTranslator = {
-    new ModuleTranslator(sourceStore, annotationStore)
+      annotationStore: AnnotationStore,
+      flatten: Boolean = true): ModuleTranslator = {
+    new ModuleTranslator(sourceStore, annotationStore, flatten)
   }
 }
