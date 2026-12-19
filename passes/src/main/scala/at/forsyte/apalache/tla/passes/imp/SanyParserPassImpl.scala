@@ -7,14 +7,16 @@ import at.forsyte.apalache.io.annotations.AnnotationParserError
 import at.forsyte.apalache.io.annotations.store._
 import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions}
 import at.forsyte.apalache.io.json.DefaultTagJsonReader
-import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
+import at.forsyte.apalache.io.json.ujsonimpl.{TlaToUJson, UJsonRepresentation, UJsonToTla}
+import at.forsyte.apalache.io.lir.TlaType1PrinterPredefs.printer
 import at.forsyte.apalache.io.lir.TlaWriterFactory
+import at.forsyte.apalache.io.OutputManager
 import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
 import at.forsyte.apalache.tla.imp.{utils, SanyException, SanyImporter, SanyImporterException}
 import at.forsyte.apalache.tla.lir.src.SourceStore
-import at.forsyte.apalache.tla.lir.storage.ChangeListener
+import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
 import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
-import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaModule}
+import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaInstanceDecl, TlaModule}
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
 
@@ -126,7 +128,7 @@ class SanyParserPassImpl @Inject() (
 
   override def execute(module: TlaModule): PassResult = {
     try {
-      parseSource(moduleIoOptions.source)
+      if (moduleIoOptions.flatten) parseSource(moduleIoOptions.source) else parseUnflattened(moduleIoOptions.source)
     } catch {
       case err: SanyException         => reportErr(err.getMessage)
       case err: AnnotationParserError => reportErr(s"Syntax error in annotation: ${err.getMessage()}")
@@ -136,6 +138,41 @@ class SanyParserPassImpl @Inject() (
   private def reportErr(msg: String): PassResult = {
     logger.error(s"Parsing error: ${msg}")
     passFailure(List(msg), ExitCodes.ERROR)
+  }
+
+  /**
+   * Parse the modules without flattening them and write them all to the JSON output, in dependency order: the root
+   * module is the last one. The declarations of each module are in the source order. Return the root module.
+   */
+  private def parseUnflattened(src: InputSource): PassResult = {
+    val outFile = moduleIoOptions.output.map(_.toFile).filter(_.getName.endsWith(".json"))
+    (src, outFile) match {
+      case (InputSource.FileSource(path, InputSource.Format.Tla), Some(out)) =>
+        val (rootName, modules) =
+          new SanyImporter(sourceStore, annotationStore, flatten = false).loadFromFile(path.toFile)
+        val ordered = dependencyOrder(rootName, modules)
+        val sourceLocator = SourceLocator(sourceStore.makeSourceMap, changeListener)
+        OutputManager.withWriterToFile(out) { writer =>
+          writer.print(new TlaToUJson(Some(sourceLocator)).makeRoot(ordered).toString)
+        }
+        Right(modules(rootName))
+
+      case _ =>
+        reportErr("--no-flatten requires a .tla file and --output=<file>.json")
+    }
+  }
+
+  private def dependencyOrder(rootName: String, modules: Map[String, TlaModule]): Seq[TlaModule] = {
+    def visit(order: Seq[String], name: String): Seq[String] = {
+      if (order.contains(name)) {
+        order
+      } else {
+        val module = modules(name)
+        val deps = module.extendsModules ++ module.declarations.collect { case d: TlaInstanceDecl => d.moduleName }
+        deps.foldLeft(order)(visit) :+ name
+      }
+    }
+    visit(Seq.empty, rootName).map(modules)
   }
 
   private def parseSource(src: InputSource): PassResult = {

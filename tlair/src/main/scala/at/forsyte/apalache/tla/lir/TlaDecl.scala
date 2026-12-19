@@ -16,8 +16,12 @@ abstract class TlaDecl(implicit val typeTag: TypeTag) extends Identifiable with 
  *   the module name
  * @param declarations
  *   all kinds of declarations
+ * @param extendsModules
+ *   the names of the modules in EXTENDS. Only the unflattened output of the parser fills it in, see
+ *   [[TlaInstanceDecl]]. Otherwise, the declarations of the extended modules are part of `declarations`.
  */
-case class TlaModule(name: String, declarations: Seq[TlaDecl]) extends Serializable {
+case class TlaModule(name: String, declarations: Seq[TlaDecl], extendsModules: Seq[String] = Seq())
+    extends Serializable {
   def constDeclarations: Seq[TlaConstDecl] = {
     declarations.collect { case d: TlaConstDecl => d }
   }
@@ -107,6 +111,36 @@ case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: Tl
   }
 
   override def withTag(newTypeTag: TypeTag): TlaOperDecl = copy()(newTypeTag)
+}
+
+/**
+ * <p>An instance declaration `I(p1, ..., pk) == INSTANCE M WITH x1 <- e1, ..., xn <- en`, or `INSTANCE M WITH ...`
+ * without a name. Only the unflattened output of the parser (`parse --no-flatten`) contains instance declarations.
+ * Everywhere else, SANY's flattening has replaced them with the instantiated operators, such as `I!Op`.</p>
+ *
+ * @param definedName
+ *   the instance name, like `I` in `I == INSTANCE M`, or none, like in `INSTANCE M`
+ * @param formalParams
+ *   the parameters of the instance, like `p1, ..., pk` in `I(p1, ..., pk) == INSTANCE M`
+ * @param moduleName
+ *   the name of the instantiated module
+ * @param substitutions
+ *   the substitutions `x <- e` as SANY reports them, including the implicit ones like `x <- x`
+ * @param isLocal
+ *   whether the instance is LOCAL
+ */
+case class TlaInstanceDecl(
+    definedName: Option[String],
+    formalParams: List[OperParam],
+    moduleName: String,
+    substitutions: Seq[(String, TlaEx)],
+    isLocal: Boolean,
+  )(implicit typeTag: TypeTag)
+    extends TlaDecl {
+  override val name: String = definedName.getOrElse("INSTANCE" + ID)
+
+  override def withTag(newTypeTag: TypeTag): TlaInstanceDecl =
+    TlaInstanceDecl(definedName, formalParams, moduleName, substitutions, isLocal)(newTypeTag)
 }
 
 /**

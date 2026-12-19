@@ -15,10 +15,10 @@ import com.google.inject.TypeLiteral
  * @author
  *   Igor Konnov
  */
-class ParserModule(options: ValidatedParseOptions) extends ToolModule {
+class ParserModule(options: ValidatedParseOptions, flatten: Boolean = true) extends ToolModule {
   override def configure(): Unit = {
     bind(classOf[CommonOptions]).toInstance(options.common)
-    bind(classOf[ModuleIoOptions]).toInstance(ModuleIoOptions(options.source, options.output))
+    bind(classOf[ModuleIoOptions]).toInstance(ModuleIoOptions(options.source, options.output, flatten))
 
     // exception handler
     bind(classOf[ExceptionAdapter])

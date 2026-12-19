@@ -1,7 +1,9 @@
 package at.forsyte.apalache.io.json
 
 import at.forsyte.apalache.io.json.ujsonimpl.TlaToUJson
-import at.forsyte.apalache.tla.lir.{OperParam, TlaAssumeDecl, TlaConstDecl, TlaDecl, TlaEx, TlaVarDecl, TypeTag}
+import at.forsyte.apalache.tla.lir.{
+  NameEx, OperParam, TlaAssumeDecl, TlaConstDecl, TlaDecl, TlaEx, TlaInstanceDecl, TlaModule, TlaVarDecl, TypeTag,
+}
 import at.forsyte.apalache.tla.lir.convenience.tla
 import at.forsyte.apalache.tla.lir.oper.{TlaFunOper, TlaSetOper}
 import org.junit.runner.RunWith
@@ -155,4 +157,26 @@ class TestTlaToUJson extends AnyFunSuite with BeforeAndAfterEach {
     assert(jsonRec("isRecursive").bool)
   }
 
+  test("Unflattened modules") {
+    val named = TlaInstanceDecl(Some("I"), List(OperParam("p")), "M", Seq("c" -> NameEx("p")), isLocal = false)
+    val unnamed = TlaInstanceDecl(None, Nil, "M", Seq(), isLocal = true)
+
+    val namedJson = getEncVal(named)
+    assert(namedJson(kindField).str == "TlaInstanceDecl")
+    assert(namedJson("name").str == "I")
+    assert(namedJson("module").str == "M")
+    assert(!namedJson("isLocal").bool)
+    assert(namedJson("formalParams")(0)("name").str == "p")
+    assert(namedJson("substitutions")(0)("name").str == "c")
+    assert(namedJson("substitutions")(0)("value") == getEncVal(NameEx("p")))
+
+    val unnamedJson = getEncVal(unnamed)
+    assert(!unnamedJson.obj.contains("name"))
+    assert(unnamedJson("isLocal").bool)
+
+    val withExtends = enc(TlaModule("A", Seq(TlaConstDecl("N")), Seq("B", "Naturals"))).value
+    assert(withExtends("extends").arr.map(_.str).toSeq == Seq("B", "Naturals"))
+    // the flattened output has no "extends"
+    assert(!enc(TlaModule("A", Seq(TlaConstDecl("N")))).value.obj.contains("extends"))
+  }
 }

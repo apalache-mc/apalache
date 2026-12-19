@@ -81,10 +81,14 @@ object SANYSyncWrapper {
 /**
  * This is the entry point for parsing TLA+ code with SANY and constructing an intermediate representation.
  *
+ * @param flatten
+ *   if false, keep EXTENDS and INSTANCE in the modules instead of flattening them, see [[ModuleTranslator]]
+ *
  * @author
  *   Igor Konnov, Thomas Pani, Shon Feder
  */
-class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore) extends LazyLogging {
+class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore, flatten: Boolean = true)
+    extends LazyLogging {
 
   /**
    * Load a TLA+ specification from a file by calling SANY.
@@ -154,7 +158,7 @@ class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore) e
       val modmap = specObj.getExternalModuleTable.getModuleNodes
         .foldLeft(Map[String, TlaModule]()) { (map, node) =>
           map + (node.getName.toString ->
-            ModuleTranslator(sourceStore, annotationStore).translate(node))
+            ModuleTranslator(sourceStore, annotationStore, flatten).translate(node))
         }
 
       specObj.getName match {

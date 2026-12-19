@@ -199,16 +199,46 @@ class TlaToJson[T <: JsonRepresentation](
         ) ++ optionalName
 
         withLoc(fields: _*)
+
+      case TlaInstanceDecl(definedName, formalParams, moduleName, substitutions, isLocal) =>
+        val paramsJsons = formalParams.map { case OperParam(paramName, arity) =>
+          adapter.mkObj(
+              kindFieldName -> "OperParam",
+              "name" -> paramName,
+              "arity" -> arity,
+          )
+        }
+        val substJsons = substitutions.map { case (name, value) =>
+          adapter.mkObj("name" -> name, "value" -> apply(value))
+        }
+        val optionalName: Option[(String, T)] = definedName.map("name" -> _)
+        val fields = Seq[(String, T)](
+            typeFieldName -> typeTagPrinter(decl.typeTag),
+            kindFieldName -> "TlaInstanceDecl",
+        ) ++ optionalName ++ Seq[(String, T)](
+            "module" -> moduleName,
+            "isLocal" -> isLocal,
+            "formalParams" -> adapter.fromIterable(paramsJsons),
+            "substitutions" -> adapter.fromIterable(substJsons),
+        )
+
+        withLoc(fields: _*)
     }
   }
 
   override def apply(module: TlaModule): T = {
     val declJsons = module.declarations.map(apply)
-    adapter.mkObj(
+    // only the unflattened output has EXTENDS, so the flattened output is as before
+    val optionalExtends: Option[(String, T)] =
+      if (module.extendsModules.isEmpty) None
+      else Some("extends" -> adapter.fromIterable(module.extendsModules.map(n => n: T)))
+    val fields = Seq[(String, T)](
         kindFieldName -> "TlaModule",
         "name" -> module.name,
-        "declarations" -> adapter.fromIterable(declJsons),
+    ) ++ optionalExtends ++ Seq[(String, T)](
+        "declarations" -> adapter.fromIterable(declJsons)
     )
+    adapter.mkObj(fields: _*)
   }
 
   override def makeRoot(modules: Iterable[TlaModule]): T = {
