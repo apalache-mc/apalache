@@ -141,8 +141,8 @@ class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore, f
       }
       val libraryPaths = parentDirPath ++ standardLibraryPath
 
-      // Resolver for filenames, patched for wired modules.
-      val filenameResolver = SanyNameToStream(libraryPaths)
+      // Resolver for filenames, patched for wired modules. The unflattened output keeps the original modules.
+      val filenameResolver = SanyNameToStream(libraryPaths, rewire = flatten)
 
       // Set a unique tmpdir to avoid race-condition in SANY
       // TODO: RM once https://github.com/tlaplus/tlaplus/issues/688 is fixed

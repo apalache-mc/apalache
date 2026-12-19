@@ -388,6 +388,14 @@ names such as `I!Op`, see the [JSON serialization format][]. This output is mean
 other tools: Apalache cannot read it back, and `--no-flatten` requires `--output`
 with a `.json` file and a specification without inner modules.
 
+With `--no-flatten`, Apalache also keeps the original standard modules. Normally,
+it replaces `TLC`, `Sequences`, `Bags`, `BagsExt`, `Functions`, `FiniteSetsExt`,
+`SequencesExt` and `Folds` with its own versions of these modules, the files
+`__rewire_*.tla` in `$APALACHE_HOME/src/tla`. Apalache still translates the standard operators that it
+knows, such as `Len` or `Cardinality`, to its built-in operators. The original
+community modules, such as `SequencesExt`, are not included in Apalache. Put them
+next to your specification if it uses them.
+
 [alternative SMT encoding using arrays]: ../adr/011adr-smt-arrays.md
 [Enumeration of counterexamples]: ./principles/enumeration.md
 [JSON serialization format]: ../adr/005adr-json.md

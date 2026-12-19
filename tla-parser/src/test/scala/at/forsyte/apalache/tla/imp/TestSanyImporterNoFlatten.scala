@@ -135,6 +135,25 @@ class TestSanyImporterNoFlatten extends SanyImporterTestBase {
     instances(1).isLocal shouldBe false
   }
 
+  test("the standard modules are not rewired") {
+    val root =
+      """---- MODULE Root ----
+        |EXTENDS Sequences
+        |VARIABLE s
+        |Init == s = <<>>
+        |================================
+        |""".stripMargin
+    val (_, modules) = load(root)
+    // the original Sequences instantiates Naturals, whereas Apalache's version instantiates __apalache_folds
+    modules.keySet.filter(_.startsWith("__")) shouldBe empty
+    modules("Sequences").declarations.collect { case d: TlaInstanceDecl => d.moduleName } shouldBe Seq("Naturals")
+    // the built-in operators are still recognized
+    modules("Sequences").declarations.map(_.name) should not contain "Len"
+    // the flattening parser rewires Sequences
+    val (_, flatModules) = sanyImporter.loadFromSource(Source.fromString(root))
+    flatModules.keySet should contain("__apalache_folds")
+  }
+
   test("inner modules are rejected") {
     val root =
       """---- MODULE Root ----
@@ -159,6 +178,6 @@ class TestSanyImporterNoFlatten extends SanyImporterTestBase {
     val fifo = modules("Fifo")
     fifo.extendsModules shouldBe empty
     fifo.declarations.collect { case d: TlaInstanceDecl => d } shouldBe empty
-    fifo.operDeclarations.map(_.name) should contain allOf ("InChan!Send", "InChan!Init", "Next")
+    (fifo.operDeclarations.map(_.name) should contain).allOf("InChan!Send", "InChan!Init", "Next")
   }
 }
