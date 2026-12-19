@@ -401,6 +401,22 @@ $ grep -A2 '"kind": "TlaInstanceDecl"' output.json
 $ rm output.json
 ```
 
+### parse --no-flatten keeps the original standard modules
+
+Apalache does not replace `Sequences` with its own version, which would bring in `__apalache_folds`.
+
+```sh
+$ apalache-mc parse --no-flatten --output=output.json Select575.tla | sed 's/I@.*//'
+...
+EXITCODE: OK
+$ grep -A1 '"kind": "TlaModule"' output.json | grep '"name"'
+      "name": "Naturals",
+      "name": "Integers",
+      "name": "Sequences",
+      "name": "Select575",
+$ rm output.json
+```
+
 ### parse --no-flatten requires a JSON output
 
 ```sh

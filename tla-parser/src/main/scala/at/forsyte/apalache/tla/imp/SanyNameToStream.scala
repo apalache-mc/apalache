@@ -26,8 +26,12 @@ object SanyNameToStream {
    *   1. the paths given by parameter `libraryPaths`, and
    *   1. SANY's base path (package `tla2sany.StandardModules` in `tla2tools.jar`)
    *
+   * @param rewire
+   *   whether to replace the standard modules with Apalache's versions, see [[StandardLibrary.wiredModules]]
    * @see
    *   [docs/apalache/running.md#module-lookup]
    */
-  def apply(libraryPaths: Seq[String]) = new SimpleFilenameToStream(libraryPaths.toArray) with SanyNameToStream
+  def apply(libraryPaths: Seq[String], rewire: Boolean = true): SimpleFilenameToStream =
+    if (rewire) new SimpleFilenameToStream(libraryPaths.toArray) with SanyNameToStream
+    else new SimpleFilenameToStream(libraryPaths.toArray)
 }

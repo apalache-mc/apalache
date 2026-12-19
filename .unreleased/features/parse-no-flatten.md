@@ -1,1 +1,1 @@
-Add `parse --no-flatten --output=<file>.json`, which keeps the modules, `EXTENDS` and `INSTANCE` in the JSON output instead of flattening them.
+Add `parse --no-flatten --output=<file>.json`, which keeps the modules, `EXTENDS` and `INSTANCE` in the JSON output instead of flattening them. With `--no-flatten`, Apalache keeps the original standard modules instead of replacing them with its own versions.
