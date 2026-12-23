@@ -154,6 +154,27 @@ class TestSanyImporterNoFlatten extends SanyImporterTestBase {
     flatModules.keySet should contain("__apalache_folds")
   }
 
+  test("legal bound-name collisions are accepted without flattening") {
+    val lib =
+      """---- MODULE Lib ----
+        |EXTENDS Integers
+        |F(S) == LET x == CHOOSE y \in S: TRUE IN x
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE A ----
+        |EXTENDS Lib
+        |VARIABLE x
+        |Init == x = F({1})
+        |Next == UNCHANGED x
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = load(root, lib)
+    kindsAndNames(modules("A")) shouldBe Seq("VARIABLE x", "Init ==", "Next ==")
+    expectSourceInfoInDefs(modules("Lib"))
+  }
+
   test("inner modules are rejected") {
     val root =
       """---- MODULE Root ----

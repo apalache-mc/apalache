@@ -5,6 +5,8 @@ import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.convenience.tla._
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.src.{SourcePosition, SourceRegion}
+import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
+import at.forsyte.apalache.tla.lir.transformations.standard.IncrementalRenaming
 import at.forsyte.apalache.tla.lir.values._
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
@@ -1651,6 +1653,269 @@ class TestSanyImporter extends SanyImporterTestBase {
         assert(appDecl(xDecl).untyped() == body)
         assert(sourceStore.contains(xDecl.body.ID)) // and source file information has been saved
       }
+  }
+
+  test("imported LET definitions are alpha-renamed to avoid name collisions") {
+    val lib =
+      """---- MODULE Lib ----
+        |EXTENDS Integers
+        |F(S) == LET x == CHOOSE y \in S: TRUE IN x
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE A ----
+        |EXTENDS Lib
+        |VARIABLE x
+        |Init == x = F({1})
+        |Next == UNCHANGED x
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = sanyImporter.loadFromSource(Source.fromString(root), Seq(Source.fromString(lib)))
+    val a = modules("A")
+    expectSourceInfoInDefs(a)
+
+    val f = a.operDeclarations.find(_.name == "F").get
+    f.body match {
+      case LetInEx(OperEx(TlaOper.apply, NameEx(bodyName)), TlaOperDecl(declName, Nil, _)) =>
+        assert(declName != "x")
+        assert(bodyName == declName)
+
+      case body => fail(s"Unexpected body of F: $body")
+    }
+
+    // The variable in Init is the outer x, not the LET definition in F.
+    val init = a.operDeclarations.find(_.name == "Init").get
+    init.body match {
+      case OperEx(TlaOper.eq, NameEx("x"), _) => ()
+      case body                               => fail(s"Unexpected body of Init: $body")
+    }
+  }
+
+  test("imported operator parameters are alpha-renamed to avoid name collisions") {
+    val lib =
+      """---- MODULE LibParam ----
+        |F(x) == x
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE AParam ----
+        |EXTENDS LibParam
+        |VARIABLE x
+        |Init == x = F(1)
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = sanyImporter.loadFromSource(Source.fromString(root), Seq(Source.fromString(lib)))
+    val a = modules("AParam")
+    val f = a.operDeclarations.find(_.name == "F").get
+    val paramName = f.formalParams.head.name
+    assert(paramName != "x")
+    assert(f.body == NameEx(paramName))
+
+    val init = a.operDeclarations.find(_.name == "Init").get
+    init.body match {
+      case OperEx(TlaOper.eq, NameEx("x"), _) => ()
+      case body                               => fail(s"Unexpected body of Init: $body")
+    }
+  }
+
+  test("alpha-renamed operator parameters survive incremental renaming") {
+    val lib =
+      """---- MODULE LibParam ----
+        |F(x) == x
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE AParam ----
+        |EXTENDS LibParam
+        |VARIABLE x
+        |Init == x = F(1)
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = sanyImporter.loadFromSource(Source.fromString(root), Seq(Source.fromString(lib)))
+    val originalParamName = modules("AParam").operDeclarations.find(_.name == "F").get.formalParams.head.name
+    val renamed = new IncrementalRenaming(new IdleTracker).renameInModule(modules("AParam"))
+    val f = renamed.operDeclarations.find(_.name == "F").get
+    val paramName = f.formalParams.head.name
+
+    assert(paramName.startsWith("x$"))
+    assert(paramName == originalParamName)
+    assert(f.body == NameEx(paramName))
+  }
+
+  test("reused definitions keep references consistent in each module context") {
+    val lib =
+      """---- MODULE Lib ----
+        |EXTENDS Integers
+        |F == LET x == 1 IN x + x
+        |G == LET y == 2 IN y + y
+        |================================
+        |""".stripMargin
+    val moduleA =
+      """---- MODULE A ----
+        |EXTENDS Lib
+        |VARIABLE x
+        |================================
+        |""".stripMargin
+    val moduleB =
+      """---- MODULE B ----
+        |EXTENDS Lib
+        |VARIABLE y
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE Root ----
+        |EXTENDS A, B
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = sanyImporter.loadFromSource(
+        Source.fromString(root),
+        Seq(Source.fromString(lib), Source.fromString(moduleA), Source.fromString(moduleB)),
+    )
+
+    def checkBody(
+        moduleName: String,
+        operatorName: String,
+        binderName: String,
+        expectRenamed: Boolean): Unit = {
+      val body = modules(moduleName).operDeclarations.find(_.name == operatorName).get.body
+      body match {
+        case LetInEx(
+                OperEx(
+                    TlaArithOper.plus,
+                    OperEx(TlaOper.apply, NameEx(firstRef)),
+                    OperEx(TlaOper.apply, NameEx(secondRef)),
+                ),
+                TlaOperDecl(localName, Nil, _),
+            ) =>
+          assert(firstRef == localName)
+          assert(secondRef == localName)
+          if (expectRenamed) assert(localName != binderName) else assert(localName == binderName)
+
+        case _ => fail(s"Unexpected body of $moduleName!$operatorName: $body")
+      }
+    }
+
+    checkBody("A", "F", "x", expectRenamed = true)
+    checkBody("A", "G", "y", expectRenamed = false)
+    checkBody("B", "F", "x", expectRenamed = false)
+    checkBody("B", "G", "y", expectRenamed = true)
+    checkBody("Root", "F", "x", expectRenamed = true)
+    checkBody("Root", "G", "y", expectRenamed = true)
+  }
+
+  test("alpha-renamed names are deterministic across imports") {
+    val lib =
+      """---- MODULE LibParams ----
+        |F(x) == x
+        |G(x) == x
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE AParams ----
+        |EXTENDS LibParams
+        |VARIABLE x
+        |Init == x = F(1) /\ x = G(2)
+        |================================
+        |""".stripMargin
+
+    def parameterNames(): Map[String, String] = {
+      val (_, modules) = sanyImporter.loadFromSource(Source.fromString(root), Seq(Source.fromString(lib)))
+      modules("AParams").operDeclarations
+        .filter(d => d.name == "F" || d.name == "G")
+        .map(d => d.name -> d.formalParams.head.name)
+        .toMap
+    }
+
+    val first = parameterNames()
+    val second = parameterNames()
+
+    assert(first == second)
+    assert(first.values.toSet.size == 2)
+    assert(first.values.forall(_.startsWith("x$")))
+  }
+
+  test("imported quantified variables are alpha-renamed to avoid name collisions") {
+    val lib =
+      """---- MODULE LibQuant ----
+        |F(S) == \A x \in S: x \in S
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE AQuant ----
+        |EXTENDS LibQuant
+        |VARIABLE x
+        |Init == x = 1 /\ F({1})
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = sanyImporter.loadFromSource(Source.fromString(root), Seq(Source.fromString(lib)))
+    val f = modules("AQuant").operDeclarations.find(_.name == "F").get
+    f.body match {
+      case OperEx(
+              TlaBoolOper.forall,
+              NameEx(boundName),
+              NameEx("S"),
+              OperEx(TlaSetOper.in, NameEx(refName), NameEx("S")),
+          ) =>
+        assert(boundName != "x")
+        assert(refName == boundName)
+
+      case body => fail(s"Unexpected body of F: $body")
+    }
+  }
+
+  test("alpha renamings remain within their lexical scopes") {
+    val text =
+      """---- MODULE disjointScopes ----
+        |A == LET x == 1 IN x
+        |B == LET x == 2 IN x
+        |C == LET x == 1 Y == x IN Y
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+
+    def onlyLetName(operatorName: String): String = {
+      root.operDeclarations.find(_.name == operatorName).get.body match {
+        case LetInEx(_, TlaOperDecl(name, Nil, _)) => name
+        case body                                  => fail(s"Unexpected body of $operatorName: $body")
+      }
+    }
+
+    assert(onlyLetName("A") == "x")
+    assert(onlyLetName("B") == "x")
+
+    root.operDeclarations.find(_.name == "C").get.body match {
+      case LetInEx(
+              _,
+              TlaOperDecl(xName, Nil, _),
+              TlaOperDecl(yName, Nil, OperEx(TlaOper.apply, NameEx(refName))),
+          ) =>
+        assert(xName == "x")
+        assert(yName == "Y")
+        assert(refName == xName)
+
+      case body => fail(s"Unexpected body of C: $body")
+    }
+  }
+
+  test("redeclaration in an overlapping scope is still rejected") {
+    val text =
+      """---- MODULE DirectShadow ----
+        |EXTENDS Integers
+        |VARIABLE x
+        |F == LET x == 1 IN x
+        |================================
+        |""".stripMargin
+
+    assertThrows[SanySemanticException] {
+      sanyImporter.loadFromSource(Source.fromString(text))
+    }
   }
 
   test("subformulas") {

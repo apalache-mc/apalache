@@ -7,6 +7,7 @@ import at.forsyte.apalache.tla.lir.transformations.{
 }
 
 import com.google.inject.{Inject, Singleton}
+import scala.annotation.tailrec
 import scala.collection.immutable.HashMap
 
 // Igor @ 07.11.2019: refactoring needed
@@ -16,7 +17,6 @@ import scala.collection.immutable.HashMap
 
 object IncrementalRenaming {
   private val separator: String = "$"
-  private val separatorRegex = s"[$separator]"
 
   /**
    * makeName( x, i ) constructs the representation of x_i, as recognized by the renaming methods.
@@ -26,21 +26,21 @@ object IncrementalRenaming {
   type counterMapType = Map[String, Int]
 
   /**
-   * Attempts to read a variable name as a (base,counter) pair. Reading a variable that's not written in the
-   * renaming-representation returns None, otherwise this method has the following property: parseName( makeName( a, b )
-   * ) = Some( (a,b) )
+   * Attempts to read a variable name as a (base,counter) pair. The last separator introduces the counter, so the base
+   * itself may contain separators. Names without a numeric suffix return None. Otherwise, this method has the property
+   * parseName( makeName( a, b ) ) = Some( (a,b) ).
    */
   def parseName(name: String): Option[(String, Int)] = {
-    name.split(separatorRegex) match {
-      // Already renamed before
-      case Array(n, i) if i.forall {
-            _.isDigit
-          } =>
-        Some((n, i.toInt))
-      // Never renamed before
-      case Array(_) => None
-      // Error
-      case _ => throw new IllegalArgumentException("Variable names should never contain more than one separator")
+    val index = name.lastIndexOf(separator)
+    if (index < 0) {
+      None
+    } else {
+      val counter = name.substring(index + 1)
+      if (counter.nonEmpty && counter.forall(_.isDigit)) {
+        counter.toIntOption.map(ctr => (name.substring(0, index), ctr))
+      } else {
+        None
+      }
     }
   }
 
@@ -133,6 +133,10 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
   import IncrementalRenaming._
 
   private var nameCounters: Map[String, Int] = HashMap.empty[String, Int]
+  // Names in the input are not necessarily produced by this renaming convention. In particular, they may contain '$'
+  // for an unrelated reason. Keep them opaque during normalization, and never generate a conflicting name.
+  private var preExistingNames: Set[String] = Set.empty
+  private var generatedNames: Set[String] = Set.empty
 
   /**
    * Incrementally rename all declarations in a module, so every variable is declared only once.
@@ -141,14 +145,38 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
     TlaModule(mod.name, syncAndNormalizeDs(mod.declarations).toSeq)
   }
 
+  private def collectAllNames(ex: TlaEx): Set[String] = ex match {
+    case NameEx(name) => Set(name)
+
+    case OperEx(_, args @ _*) =>
+      args.flatMap(collectAllNames).toSet
+
+    case LetInEx(body, defs @ _*) =>
+      val declNames = defs.flatMap { d =>
+        Set(d.name) ++ d.formalParams.map(_.name) ++ collectAllNames(d.body)
+      }
+      collectAllNames(body) ++ declNames
+
+    case _ => Set.empty
+  }
+
   /**
-   * Generates the next unique name with the given base.
+   * Generates the next unique name with the given base, avoiding both input names and names generated earlier.
    */
   private def getNextUnique(base: String): String = {
-    val newCtr = 1 + nameCounters.getOrElse(base, 0)
-    nameCounters += base -> newCtr
+    @tailrec
+    def next(counter: Int): String = {
+      val candidate = makeName(base, counter)
+      nameCounters += base -> counter
+      if (preExistingNames.contains(candidate) || generatedNames.contains(candidate)) {
+        next(counter + 1)
+      } else {
+        generatedNames += candidate
+        candidate
+      }
+    }
 
-    makeName(base, newCtr)
+    next(1 + nameCounters.getOrElse(base, 0))
   }
 
   /**
@@ -252,14 +280,63 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
   /**
    * Calls rename, with the initial renaming map (= empty)
    */
-  override def apply(ex: TlaEx): TlaEx = rename(alreadyRenamed = Map.empty)(ex)
+  override def apply(ex: TlaEx): TlaEx = {
+    preExistingNames ++= collectAllNames(ex)
+    rename(alreadyRenamed = Map.empty)(ex)
+  }
+
+  // Counter maps used by normalization include only names that were not present in the input. This prevents an
+  // unrelated '$' in a pre-existing name from being interpreted as a renaming counter.
+  private def counterMapFromEx(takeMax: Boolean)(ex: TlaEx): counterMapType = ex match {
+    case NameEx(name) if !preExistingNames.contains(name) =>
+      parseName(name) match {
+        case Some((base, ctr)) => Map(base -> ctr)
+        case None              => Map.empty
+      }
+
+    case NameEx(_) => Map.empty
+
+    case OperEx(_, args @ _*) =>
+      args.map(counterMapFromEx(takeMax)).foldLeft(Map.empty[String, Int]) {
+        mergeNameCounters(takeMax)
+      }
+
+    case LetInEx(body, defs @ _*) =>
+      defs.map(counterMapFromDecl(takeMax)).foldLeft(counterMapFromEx(takeMax)(body)) {
+        mergeNameCounters(takeMax)
+      }
+
+    case _ => Map.empty
+  }
+
+  private def counterMapFromDecl(takeMax: Boolean)(decl: TlaDecl): counterMapType = decl match {
+    case TlaOperDecl(name, params, body) =>
+      val names = name +: params.map(_.name)
+      val nameAndParamMap =
+        names.filterNot(preExistingNames.contains).flatMap(parseName).foldLeft(Map.empty[String, Int]) { (map, entry) =>
+          mergeNameCounters(takeMax)(map, Map(entry))
+        }
+      mergeNameCounters(takeMax)(counterMapFromEx(takeMax)(body), nameAndParamMap)
+
+    case _ => Map.empty
+  }
+
+  private def counterMapFromDecls(takeMax: Boolean)(decls: Iterable[TlaDecl]): counterMapType = {
+    decls.map(counterMapFromDecl(takeMax)).foldLeft(Map.empty[String, Int]) {
+      mergeNameCounters(takeMax)
+    }
+  }
+
+  private def offsetInputName(offsets: counterMapType)(name: String): String = {
+    if (preExistingNames.contains(name)) name else offsetName(offsets)(name)
+  }
 
   /**
    * Reduces all variable counters by the amount specified in offsets.
    */
   private[lir] def shiftCounters(offsets: counterMapType): TlaExTransformation = tracker.trackEx {
     case ex @ NameEx(name) =>
-      val newName = offsetName(offsets)(name)
+      val newName = offsetInputName(offsets)(name)
       if (newName == name) ex
       else NameEx(newName)(ex.typeTag)
 
@@ -269,7 +346,7 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
       else OperEx(op, newArgs: _*)(ex.typeTag)
 
     case ex @ LetInEx(body, defs @ _*) =>
-      val offsetFn: String => String = offsetName(offsets)
+      val offsetFn: String => String = offsetInputName(offsets)
       val self = shiftCounters(offsets)
 
       def xform: TlaOperDecl => TlaOperDecl =
@@ -304,11 +381,11 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
 
   /**
    * This method "normalizes" a previously renamed expression, so that the variable counter for each variable starts at
-   * 1, if only variables appearing in `ex` are considered E.g. x5 + y3 > z4 becomes x1 + y1 > z1 Importatntly, it is
-   * assumed that `ex` has been renamed at least once.
+   * 1, if only variables appearing in `ex` are considered E.g. x5 + y3 > z4 becomes x1 + y1 > z1. Names registered by
+   * `apply` or `syncFrom` are treated as pre-existing and preserved; only newly generated names are normalized.
    */
   def normalize(ex: TlaEx): TlaEx = {
-    val offsetMap = nameCounterMapFromEx(takeMax = false)(ex)
+    val offsetMap = counterMapFromEx(takeMax = false)(ex)
       .withFilter {
         _._2 > 1
       }
@@ -321,7 +398,7 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
   def normalizeExs(exs: Iterable[TlaEx]): Iterable[TlaEx] = {
     val offsetMap = exs
       .map(
-          nameCounterMapFromEx(takeMax = false)
+          counterMapFromEx(takeMax = false)
       )
       .foldLeft(Map.empty[String, Int]) {
         mergeNameCounters(takeMax = false)
@@ -345,7 +422,7 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
 
   // lifted to decls
   def normalizeDs(decls: Iterable[TlaDecl]): Iterable[TlaDecl] = {
-    val offsetMap = nameCounterMapFromDecls(takeMax = false)(decls)
+    val offsetMap = counterMapFromDecls(takeMax = false)(decls)
       .withFilter {
         _._2 > 1
       }
@@ -360,14 +437,21 @@ class IncrementalRenaming @Inject() (tracker: TransformationTracker) extends Tla
    * b
    */
   def syncFrom(ex: TlaEx): Unit = {
+    preExistingNames ++= collectAllNames(ex)
     val maxMap = nameCounterMapFromEx(takeMax = true)(ex)
     nameCounters = mergeNameCounters(takeMax = true)(nameCounters, maxMap)
   }
 
   // Lifted to decl
-  private def syncFromD: TlaDecl => Unit = {
-    case TlaOperDecl(_, _, b) => syncFrom(b)
-    case _                    => ()
+  private def syncFromD: TlaDecl => Unit = { decl =>
+    decl match {
+      case TlaOperDecl(name, params, body) =>
+        preExistingNames ++= Set(name) ++ params.map(_.name)
+        syncFrom(body)
+
+      case _ =>
+        preExistingNames += decl.name
+    }
   }
 
   // Lifted to decls

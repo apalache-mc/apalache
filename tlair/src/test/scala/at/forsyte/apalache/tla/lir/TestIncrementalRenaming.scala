@@ -25,13 +25,27 @@ class TestIncrementalRenaming extends AnyFunSuite with BeforeAndAfterEach {
   test("Test parseName") {
     val initialName = "name"
     val renamed = makeName(initialName, 42)
-    val invalid = makeName(renamed, 2)
+    val nested = makeName(renamed, 2)
 
     assert(parseName(initialName).isEmpty)
     assert(parseName(renamed).contains((initialName, 42)))
-    assertThrows[IllegalArgumentException] {
-      parseName(invalid)
-    }
+    assert(parseName(nested).contains((renamed, 2)))
+    assert(parseName("name$suffix").isEmpty)
+    assert(parseName("name$999999999999999999999").isEmpty)
+  }
+
+  test("pre-existing dollar names survive module renaming") {
+    val variable = TlaVarDecl("x$99")(Untyped)
+    val nestedVariable = TlaVarDecl("y$88$77")(Untyped)
+    val init = TlaOperDecl("Init", Nil, NameEx("x$99")(Untyped))(Untyped)
+    val nestedInit = TlaOperDecl("NestedInit", Nil, NameEx("y$88$77")(Untyped))(Untyped)
+    val module = TlaModule("M", Seq(variable, nestedVariable, init, nestedInit))
+
+    val output = new IncrementalRenaming(TrackerWithListeners()).renameInModule(module)
+
+    assert(output.varDeclarations.map(_.name) == Seq("x$99", "y$88$77"))
+    assert(output.operDeclarations.find(_.name == "Init").get.body == NameEx("x$99")(Untyped))
+    assert(output.operDeclarations.find(_.name == "NestedInit").get.body == NameEx("y$88$77")(Untyped))
   }
 
   test("Test mergeNameCounters") {

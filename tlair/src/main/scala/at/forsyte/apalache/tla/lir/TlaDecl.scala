@@ -81,8 +81,9 @@ case class TlaAssumeDecl(definedName: Option[String], body: TlaEx)(implicit type
  *
  * <p>If the operator is recursive, then the operator body contains OperEx(TlaOper.apply, NameEx(operName), ...).</p>
  *
- * <p>Note that the body is declared as a variable, which can be overwritten later. We need it to deal with INSTANCE.
- * Similarly, isRecursive is false by default, but it can be set to true during instantiation. </p>
+ * <p>Note that the body and formal parameters are declared as variables, which can be overwritten later. We need them
+ * to deal with INSTANCE and alpha-conversion during import. Similarly, isRecursive is false by default, but it can be
+ * set to true during instantiation. </p>
  *
  * @param name
  *   operator name
@@ -91,7 +92,7 @@ case class TlaAssumeDecl(definedName: Option[String], body: TlaEx)(implicit type
  * @param body
  *   operator definition, that is a TLA+ expression that captures the operator definition
  */
-case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: TlaEx)(implicit typeTag: TypeTag)
+case class TlaOperDecl(name: String, var formalParams: List[OperParam], var body: TlaEx)(implicit typeTag: TypeTag)
     extends TlaDecl with Serializable {
 
   /**

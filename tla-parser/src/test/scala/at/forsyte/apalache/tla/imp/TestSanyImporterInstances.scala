@@ -511,6 +511,69 @@ class TestSanyImporterInstances extends SanyImporterTestBase {
     assert(aOfM.asInstanceOf[TlaOperDecl].isRecursive)
   }
 
+  test("alpha conversion prevents capture of INSTANCE substitutions") {
+    val text =
+      """---- MODULE letShadowInstance ----
+        |---- MODULE M ----
+        |EXTENDS Integers
+        |VARIABLE c
+        |F(S) == LET x == CHOOSE y \in S: TRUE IN x + c
+        |================================
+        |VARIABLE x
+        |I == INSTANCE M WITH c <- x
+        |Init == x = 10 /\ I!F({1}) = 11
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+
+    val f = root.operDeclarations.find(_.name == "I!F").get
+    f.body match {
+      case LetInEx(
+              OperEx(TlaArithOper.plus, OperEx(TlaOper.apply, NameEx(localRef)), NameEx("x")),
+              TlaOperDecl(localName, Nil, _),
+          ) =>
+        assert(localName != "x")
+        assert(localRef == localName)
+
+      case body => fail(s"Unexpected body of I!F: $body")
+    }
+  }
+
+  test("alpha conversion prevents capture under quantifiers during INSTANCE substitution") {
+    val text =
+      """---- MODULE instQuant ----
+        |---- MODULE M ----
+        |VARIABLE c
+        |F(S) == \A x \in S: c = x
+        |================================
+        |VARIABLE x
+        |I == INSTANCE M WITH c <- x
+        |Init == x = 1 /\ I!F({1})
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+
+    val f = root.operDeclarations.find(_.name == "I!F").get
+    f.body match {
+      case OperEx(
+              TlaBoolOper.forall,
+              NameEx(boundName),
+              NameEx("S"),
+              OperEx(TlaOper.eq, NameEx("x"), NameEx(refName)),
+          ) =>
+        assert(boundName != "x")
+        assert(refName == boundName)
+
+      case body => fail(s"Unexpected body of I!F: $body")
+    }
+  }
+
   test("instances of standard modules") {
     // Issue #52: the built-in operators are not eliminated when using INSTANCE
     val text =
