@@ -79,6 +79,7 @@ class ModuleTranslator(
           val updatedDecl = defTranslator.translate(opDef)
           // copy the structures from the updated definition
           decl.isRecursive = updatedDecl.isRecursive
+          decl.formalParams = updatedDecl.formalParams
           decl.body = updatedDecl.body
           sourceStore.find(updatedDecl.ID) match {
             case None =>
@@ -163,14 +164,21 @@ class ModuleTranslator(
   }
 
   private def translateInstance(context: Context, inst: InstanceNode): TlaInstanceDecl = {
-    // tla2tools does not offer getters for the parameters and substitutions of an instance
+    // Temporary hack: read InstanceNode's package-private fields until TLC exposes
+    // public getters for instance parameters and substitutions.
+    //
+    // See: https://github.com/tlaplus/tlaplus/issues/1565
     def field[A](name: String): A = {
       val f = classOf[InstanceNode].getDeclaredField(name)
       f.setAccessible(true)
       f.get(inst).asInstanceOf[A]
     }
-    val exprTranslator = ExprOrOpArgNodeTranslator(sourceStore, annotationStore, context, OutsideRecursion())
-    val params = field[Array[FormalParamNode]]("params").toList.map(FormalParamTranslator().translate)
+    val paramNodes = field[Array[FormalParamNode]]("params").toList
+    val instanceContext = paramNodes.foldLeft(context) { (ctx, param) =>
+      ctx.bindSymbol(param)
+    }
+    val exprTranslator = ExprOrOpArgNodeTranslator(sourceStore, annotationStore, instanceContext, OutsideRecursion())
+    val params = paramNodes.map(FormalParamTranslator(instanceContext).translate)
     val substs = field[Array[Subst]]("substs").toSeq.map { s =>
       s.getOp.getName.toString -> exprTranslator.translate(s.getExpr)
     }

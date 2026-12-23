@@ -5,6 +5,8 @@ import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.io.UTFPrinter
 
 import scala.annotation.tailrec
+import tla2sany.semantic.SymbolNode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A unit that a context can hold, e.g., a TLA+ declaration.
@@ -57,8 +59,10 @@ case class NoneUnit() extends ContextUnit {
 }
 
 /**
- * A translation context that contains the definitions of: constants, variables, and operators. A context guarantees to
- * store definitions in the order, in which they have been added into the context.
+ * A translation context that contains the definitions of: constants, variables, and operators, as well as lexical
+ * bindings of local operators and formal parameters. A context guarantees to store definitions in the order, in which
+ * they have been added into the context. Local bindings are keyed by SANY node identity, so equal source names in
+ * different lexical scopes remain distinct.
  *
  * The contexts are immutable, that is, push creates a new context.
  *
@@ -95,6 +99,20 @@ trait Context {
    *   the declaration, if found
    */
   def lookup(name: String): ContextUnit
+
+  /**
+   * Bind a SANY symbol in this lexical scope. If its source name is already in scope, alpha-convert it to a fresh
+   * internal name, as required when separately legal definitions are combined (Specifying Systems, Section 17.5). The
+   * mapping is keyed by SANY node identity, not by the source name, so references to an outer symbol with the same name
+   * are not affected.
+   *
+   * @param proposedName
+   *   an explicit internal name for special binding forms; if empty, choose the source name or alpha-convert it
+   */
+  def bindSymbol(node: SymbolNode, proposedName: Option[String] = None): Context
+
+  /** Return the internal name assigned to a bound SANY symbol, or its source name if it was not renamed. */
+  def symbolName(node: SymbolNode): String
 
   /**
    * Return a copy of the context that is tuned to the lookup prefix, e.g., ["A", "B", "C"]. This lookup prefix is used
@@ -148,11 +166,19 @@ trait Context {
 
 object Context {
 
+  // A fresh-name supply shared by all contexts derived from one module-level context. SANY node UIDs are process-global
+  // allocation IDs and are not stable across imports, so they must not be used in generated names.
+  private class BinderNameProvider {
+    private val counter = new AtomicInteger(0)
+
+    def next(): Int = counter.incrementAndGet()
+  }
+
   /**
    * Create a new context, i.e., use Context().
    */
   def apply(): Context = {
-    new ContextImpl(List(), false, List(), Map())
+    new ContextImpl(List(), false, List(), Map(), Map(), Set(), new BinderNameProvider)
   }
 
   def apply(mod: TlaModule): Context = {
@@ -176,7 +202,10 @@ object Context {
       val lookupPrefix: List[String],
       val useQualifiedNames: Boolean,
       val revList: List[ContextUnit],
-      val unitMap: Map[String, ContextUnit])
+      val unitMap: Map[String, ContextUnit],
+      val binderNames: Map[Int, String],
+      val boundNames: Set[String],
+      val nameProvider: BinderNameProvider)
       extends Context {
     // fwdList lazily stores values in the (expected) forward order, whereas revList stores the values
     // in the reverse order, which is optimized for push.
@@ -194,7 +223,50 @@ object Context {
       }
 
       val newList = decl :: revList
-      new ContextImpl(lookupPrefix, useQualifiedNames, newList, unitMap + (decl.name -> decl))
+      new ContextImpl(
+          lookupPrefix,
+          useQualifiedNames,
+          newList,
+          unitMap + (decl.name -> decl),
+          binderNames,
+          boundNames,
+          nameProvider,
+      )
+    }
+
+    override def bindSymbol(node: SymbolNode, proposedName: Option[String]): Context = {
+      val uid = node.getUid
+      if (binderNames.contains(uid)) {
+        this
+      } else {
+        val sourceName = node.getName.toString
+        val internalName = proposedName.getOrElse {
+          val nameAlreadyInScope = boundNames.contains(sourceName) || lookup(sourceName) != NoneUnit()
+
+          @tailrec
+          def freshName(): String = {
+            // A dollar sign cannot occur in a user identifier. The import-local counter makes the name deterministic
+            // across repeated imports, while the collision check also protects contexts with independent providers.
+            val candidate = sourceName + "$" + nameProvider.next()
+            if (boundNames.contains(candidate) || lookup(candidate) != NoneUnit()) freshName() else candidate
+          }
+
+          if (nameAlreadyInScope) freshName() else sourceName
+        }
+        new ContextImpl(
+            lookupPrefix,
+            useQualifiedNames,
+            revList,
+            unitMap,
+            binderNames + (uid -> internalName),
+            boundNames + sourceName + internalName,
+            nameProvider,
+        )
+      }
+    }
+
+    override def symbolName(node: SymbolNode): String = {
+      binderNames.getOrElse(node.getUid, node.getName.toString)
     }
 
     private def unitToString: ContextUnit => String = {
@@ -224,8 +296,7 @@ object Context {
     }
 
     override def setLookupPrefix(prefix: List[String]): Context = {
-      val copy = new ContextImpl(prefix, useQualifiedNames, revList, unitMap)
-      copy
+      new ContextImpl(prefix, useQualifiedNames, revList, unitMap, binderNames, boundNames, nameProvider)
     }
 
     def declarations: List[ContextUnit] = {
@@ -243,7 +314,15 @@ object Context {
     override def disjointUnion(other: Context): Context = {
       other match {
         case that: ContextImpl =>
-          new ContextImpl(lookupPrefix, useQualifiedNames, revList ++ that.revList, unitMap ++ that.unitMap)
+          new ContextImpl(
+              lookupPrefix,
+              useQualifiedNames,
+              revList ++ that.revList,
+              unitMap ++ that.unitMap,
+              binderNames ++ that.binderNames,
+              boundNames ++ that.boundNames,
+              nameProvider,
+          )
 
         case _ =>
           // we could have implemented it, but there is only one implementation of Context.
@@ -252,7 +331,7 @@ object Context {
     }
 
     override def setUseQualifiedNames(flag: Boolean): Context = {
-      new ContextImpl(lookupPrefix, flag, revList, unitMap)
+      new ContextImpl(lookupPrefix, flag, revList, unitMap, binderNames, boundNames, nameProvider)
     }
 
     override def mkQualifiedNameIfAsked(name: String): String = {

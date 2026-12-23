@@ -108,15 +108,21 @@ class ExprOrOpArgNodeTranslator(
     // Hence, we reverse the list first.
     //
     // TODO: properly handle recursive declarations
+    val opDefNodes = letIn.context.getOpDefs.elements.asScala.toList.reverse
     var letInDeclarations = List[TlaOperDecl]()
     var letInContext = context
-    for (node <- letIn.context.getOpDefs.elements.asScala.toList.reverse) {
+    for (node <- opDefNodes) {
       node match {
         case opdef: OpDefNode =>
-          val decl = OpDefTranslator(sourceStore, annotationStore, letInContext)
+          // LET definitions are sequential. Bind each operator name in the context of the following definitions and
+          // the body. Context.bindSymbol alpha-converts only name collisions and keys the renaming by SANY node identity.
+          // While renaming is not required in a single module, EXTENDS and INSTANCE may lead to name collisions,
+          // which requires renaming.
+          val definitionContext = letInContext.bindSymbol(opdef)
+          val decl = OpDefTranslator(sourceStore, annotationStore, definitionContext)
             .translate(opdef)
           letInDeclarations = letInDeclarations :+ decl
-          letInContext = letInContext.push(DeclUnit(decl))
+          letInContext = definitionContext.push(DeclUnit(decl))
 
         case _ =>
           throw new SanyImporterException("Expected OpDefNode, found: " + node)
@@ -147,39 +153,44 @@ class ExprOrOpArgNodeTranslator(
         // e.g., LET Foo(x) == e1 in Foo
         LetInEx(NameEx(name), decl)
 
-      case _: OpDefNode =>
+      case opdef: OpDefNode =>
         // An operator is passed as an argument.
         // Return a reference to the operator by name.
         // Bugfix #1254: add the prefix, if the operator is inside an instantiated module.
         // Bugfix #1626: the user may pass a built-in operator such as `\\union`, or a library operator such as `+`
-        context.lookup(name) match {
-          case DeclUnit(decl) =>
-            // a user-defined operator passed as an argument
-            NameEx(decl.name)
+        val internalName = context.symbolName(opdef)
+        if (internalName != name) {
+          NameEx(internalName)
+        } else {
+          context.lookup(name) match {
+            case DeclUnit(decl) =>
+              // a user-defined operator passed as an argument
+              NameEx(decl.name)
 
-          case OperAliasUnit(_, oper) =>
-            // An operator of the standard library. For example, I!+, where I == INSTANCE Integers.
-            wrapBuiltinWithLetIn(oper)
+            case OperAliasUnit(_, oper) =>
+              // An operator of the standard library. For example, I!+, where I == INSTANCE Integers.
+              wrapBuiltinWithLetIn(oper)
 
-          case ValueAliasUnit(_, tlaValue) =>
-            // The built-in value, e.g., Int.
-            ValEx(tlaValue)
+            case ValueAliasUnit(_, tlaValue) =>
+              // The built-in value, e.g., Int.
+              ValEx(tlaValue)
 
-          case NoneUnit() =>
-            // No definition found. This may be a standard operator such as `\\union`.
-            OpApplTranslator.simpleOpcodeToTlaOper.get(name) match {
-              case Some(oper) =>
-                wrapBuiltinWithLetIn(oper)
+            case NoneUnit() =>
+              // No definition found. This may be a standard operator such as `\\union`.
+              OpApplTranslator.simpleOpcodeToTlaOper.get(name) match {
+                case Some(oper) =>
+                  wrapBuiltinWithLetIn(oper)
 
-              case None =>
-                throw new SanyImporterException(s"Unexpected built-in operator $name applied as an argument")
-            }
+                case None =>
+                  throw new SanyImporterException(s"Unexpected built-in operator $name applied as an argument")
+              }
+          }
         }
 
       // passing a parameter that carries an operator
-      case _: FormalParamNode =>
+      case param: FormalParamNode =>
         // simply return a reference to the operator by name
-        NameEx(name)
+        NameEx(context.symbolName(param))
 
       case e =>
         throw new SanyImporterException(

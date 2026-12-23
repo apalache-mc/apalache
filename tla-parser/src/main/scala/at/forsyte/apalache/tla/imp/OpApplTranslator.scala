@@ -31,6 +31,18 @@ class OpApplTranslator(
   private case class BTuple(params: List[FormalParamNode], bound: ExprNode) extends BExp
 
   def translate(node: OpApplNode): TlaEx = {
+    val params = SanyBinding.binders(node)
+    val boundContext = params.foldLeft(context) { (ctx, param) =>
+      ctx.bindSymbol(param)
+    }
+    if (boundContext eq context) {
+      translateNode(node)
+    } else {
+      new OpApplTranslator(sourceStore, annotationStore, boundContext, recStatus).translateNode(node)
+    }
+  }
+
+  private def translateNode(node: OpApplNode): TlaEx = {
     if (node.getArgs.length == 0) {
       if (node.getOperator.getKind == ASTConstants.BuiltInKind) {
         // that must be a built-in constant operator
@@ -167,6 +179,7 @@ class OpApplTranslator(
   // call a user-defined operator that is not defined with LOCAL
   private def translateNonLocalUserOperator(node: OpApplNode) = {
     val opcode = node.getOperator.getName.toString
+    val internalName = context.symbolName(node.getOperator)
     val exTran = ExprOrOpArgNodeTranslator(
         sourceStore,
         annotationStore,
@@ -175,37 +188,45 @@ class OpApplTranslator(
     )
 
     def translateNonRec(): TlaEx = {
-      context.lookup(opcode) match {
-        case DeclUnit(decl) =>
-          // call the user-defined operator
-          val args = node.getArgs.toList.map { p =>
-            exTran.translate(p)
-          }
-          OperEx(TlaOper.apply, NameEx(decl.name) +: args: _*)
+      if (internalName != opcode) {
+        // An alpha-renamed operator must be referenced by its internal name, not by name-based lookup.
+        val args = node.getArgs.toList.map { p =>
+          exTran.translate(p)
+        }
+        OperEx(TlaOper.apply, NameEx(internalName) +: args: _*)
+      } else {
+        context.lookup(opcode) match {
+          case DeclUnit(decl) =>
+            // call the user-defined operator
+            val args = node.getArgs.toList.map { p =>
+              exTran.translate(p)
+            }
+            OperEx(TlaOper.apply, NameEx(decl.name) +: args: _*)
 
-        case NoneUnit() =>
-          // call the user-defined operator that is under construction
-          val args = node.getArgs.toList.map { p =>
-            exTran.translate(p)
-          }
-          OperEx(TlaOper.apply, NameEx(opcode) +: args: _*)
+          case NoneUnit() =>
+            // call the user-defined operator that is under construction
+            val args = node.getArgs.toList.map { p =>
+              exTran.translate(p)
+            }
+            OperEx(TlaOper.apply, NameEx(opcode) +: args: _*)
 
-        case OperAliasUnit(_, oper) =>
-          // call the library operator that is bound to the alias, e.g., instead of I!+ call +.
-          val args = node.getArgs.toList.map { p =>
-            exTran.translate(p)
-          }
-          OperEx(oper, args: _*)
+          case OperAliasUnit(_, oper) =>
+            // call the library operator that is bound to the alias, e.g., instead of I!+ call +.
+            val args = node.getArgs.toList.map { p =>
+              exTran.translate(p)
+            }
+            OperEx(oper, args: _*)
 
-        case ValueAliasUnit(_, value) =>
-          // just use the TLA+ value
-          ValEx(value)
+          case ValueAliasUnit(_, value) =>
+            // just use the TLA+ value
+            ValEx(value)
 
-        case _ =>
-          throw new SanyImporterException(
-              "User operator %s is not found in the translation context: %s"
-                .format(opcode, node)
-          )
+          case _ =>
+            throw new SanyImporterException(
+                "User operator %s is not found in the translation context: %s"
+                  .format(opcode, node)
+            )
+        }
       }
     }
 
@@ -216,7 +237,7 @@ class OpApplTranslator(
           val args = node.getArgs.toList.map { p =>
             exTran.translate(p)
           }
-          OperEx(TlaOper.apply, NameEx(opcode) +: args: _*)
+          OperEx(TlaOper.apply, NameEx(internalName) +: args: _*)
 
         case _ =>
           translateNonRec()
@@ -230,8 +251,8 @@ class OpApplTranslator(
   // in A(B(_)) == B(1), translate the application B(1)
   private def translateFormalParam(node: OpApplNode): TlaEx = {
     val oper = node.getOperator.asInstanceOf[FormalParamNode]
-    // FIXME: should we extract the parameter from the context???
-    val formalParam = FormalParamTranslator().translate(oper)
+    // Resolve the parameter by SANY node identity, which also applies any required alpha-renaming.
+    val formalParam = FormalParamTranslator(context).translate(oper)
     val exTran = ExprOrOpArgNodeTranslator(
         sourceStore,
         annotationStore,
@@ -274,7 +295,7 @@ class OpApplTranslator(
         NameEx(oper.getName.toString.intern())
 
       case ASTConstants.FormalParamKind =>
-        NameEx(oper.getName.toString.intern())
+        NameEx(context.symbolName(oper))
 
       case ASTConstants.UserDefinedOpKind =>
         translateUserOperator(node)
@@ -438,7 +459,7 @@ class OpApplTranslator(
           val nested = toExpr(es)
           OperEx(
               oper,
-              NameEx(param.getName.toString),
+              NameEx(context.symbolName(param)),
               exTran.translate(bound),
               nested,
           )
@@ -446,7 +467,7 @@ class OpApplTranslator(
         case BTuple(params, bound) :: es =>
           val nested = toExpr(es)
           val names = params.map { p =>
-            NameEx(p.getName.toString)
+            NameEx(context.symbolName(p))
           }
           // construct a tuple expression
           val tuple = OperEx(TlaFunOper.tuple, names: _*)
@@ -472,7 +493,7 @@ class OpApplTranslator(
      */
     // why shall we care about a tuple around bounded variables?
     node.getUnbdedQuantSymbols.toList.map { p: FormalParamNode =>
-      NameEx(p.getName.toString)
+      NameEx(context.symbolName(p))
     }
   }
 
@@ -511,11 +532,11 @@ class OpApplTranslator(
         qe match {
           case BVar(param, bound) =>
             exTran.translate(bound) ::
-              NameEx(param.getName.toString) ::
+              NameEx(context.symbolName(param)) ::
               list
 
           case BTuple(params, bound) =>
-            val paramsAsNameEx = params.map { p => NameEx(p.getName.toString) }
+            val paramsAsNameEx = params.map { p => NameEx(context.symbolName(p)) }
             exTran.translate(bound) ::
               OperEx(TlaFunOper.tuple, paramsAsNameEx: _*) ::
               list

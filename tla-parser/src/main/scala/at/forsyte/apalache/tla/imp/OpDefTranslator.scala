@@ -25,20 +25,41 @@ class OpDefTranslator(
     new AnnotationExtractor(annotationStore)
 
   def translate(node: OpDefNode): TlaOperDecl = {
-    val params = node.getParams.toList.map(FormalParamTranslator().translate)
-    val nodeName = node.getName.toString.intern()
-    val qualifiedOperatorName = context.mkQualifiedNameIfAsked(nodeName)
+    val boundContext = node.getParams.toList.foldLeft(context) { (ctx, param) =>
+      ctx.bindSymbol(param)
+    }
+    if (boundContext eq context) {
+      translateDefinition(node)
+    } else {
+      new OpDefTranslator(sourceStore, annotationStore, boundContext).translateDefinition(node)
+    }
+  }
+
+  private def translateDefinition(node: OpDefNode): TlaOperDecl = {
+    val params = node.getParams.toList.map(FormalParamTranslator(context).translate)
+    val sourceName = node.getName.toString.intern()
+    val nodeName = context.symbolName(node)
+    val qualifiedOperatorName =
+      if (nodeName != sourceName) nodeName else context.mkQualifiedNameIfAsked(sourceName)
     val isRecursive = node.getInRecursive
 
     if (!isRecursive) {
       node.getBody match {
         case app: OpApplNode if "$RecursiveFcnSpec" == app.getOperator.getName.toString =>
-          // this is a definition of a recursive function, translate to recFunDef
+          // This is a definition of a recursive function. SANY exposes the recursive function name through its
+          // quantifier metadata. Bind that name to the enclosing definition's internal name, so it can be replaced by
+          // recFunRef below; ordinary quantified parameters are still alpha-converted by OpApplTranslator.
+          val bodyContext = SanyBinding
+            .binders(app)
+            .filter(_.getName.toString == sourceName)
+            .foldLeft(context) { (ctx, param) =>
+              ctx.bindSymbol(param, Some(nodeName))
+            }
           val body =
             ExprOrOpArgNodeTranslator(
                 sourceStore,
                 annotationStore,
-                context,
+                bodyContext,
                 OutsideRecursion(),
             ).translate(node.getBody)
           val recFunRef = OperEx(TlaFunOper.recFunRef)

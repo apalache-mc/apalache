@@ -44,6 +44,21 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     assert("id__123awesome_possom_pie_for_all" == stringWriter.toString)
   }
 
+  test("name with a dollar sign") {
+    val writer = new PrettyWriter(printWriter, layout80)
+    writer.write(name("A$B"))
+    printWriter.flush()
+    assert("A_si_B" == stringWriter.toString)
+  }
+
+  test("operator declaration uses consistent parameter names") {
+    val writer = new PrettyWriter(printWriter, layout80)
+    val decl = TlaOperDecl("F", List(OperParam("x$1")), NameEx("x$1")(Untyped))(Untyped)
+    writer.write(decl)
+    printWriter.flush()
+    assert(stringWriter.toString.contains("F(x_si_1) == x_si_1"))
+  }
+
   test("apply A") {
     val writer = new PrettyWriter(printWriter, layout80)
     writer.write(OperEx(TlaOper.apply, name("A")))
