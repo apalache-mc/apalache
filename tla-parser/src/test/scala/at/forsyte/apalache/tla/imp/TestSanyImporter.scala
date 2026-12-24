@@ -1505,6 +1505,27 @@ class TestSanyImporter extends SanyImporterTestBase {
     )
   }
 
+  test("passing a constant operator as an argument") {
+    val text =
+      """---- MODULE constantOperatorArgument ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Apply(Op(_), y) == Op(y)
+        |Init == Apply(Init0, x)
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val mod = expectSingleModule("constantOperatorArgument", rootName, modules)
+    expectSourceInfoInDefs(mod)
+    findAndExpectOperDecl(
+        mod,
+        "Init",
+        List(),
+        OperEx(TlaOper.apply, NameEx("Apply"), NameEx("Init0"), NameEx("x")),
+    )
+  }
+
   test("passing a built-in operator as an argument") {
     // passing a built-in operator as an argument ti another operator
     val text =
