@@ -310,6 +310,56 @@ class TestSanyImporterInstances extends SanyImporterTestBase {
     }
   }
 
+  test("passing a constant operator through INSTANCE") {
+    val text =
+      """---- MODULE constantOperatorInstance ----
+        |---- MODULE A ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Init == Init0(x)
+        |================================
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |I == INSTANCE A
+        |Init == I!Init
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+    val init = root.operDeclarations.find(_.name == "I!Init").getOrElse(fail("I!Init not found"))
+    init.body shouldBe OperEx(TlaOper.apply, NameEx("Init0"), NameEx("x"))
+  }
+
+  test("passing a constant operator through nested INSTANCEs") {
+    val text =
+      """---- MODULE nestedConstantOperatorInstance ----
+        |---- MODULE A ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Init == Init0(x)
+        |================================
+        |---- MODULE B ----
+        |CONSTANT Init1(_)
+        |VARIABLE y
+        |I == INSTANCE A WITH Init0 <- Init1, x <- y
+        |Init == I!Init
+        |================================
+        |CONSTANT Init2(_)
+        |VARIABLE z
+        |J == INSTANCE B WITH Init1 <- Init2, y <- z
+        |Init == J!Init
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+    val init = root.operDeclarations.find(_.name == "J!I!Init").getOrElse(fail("J!I!Init not found"))
+    init.body shouldBe OperEx(TlaOper.apply, NameEx("Init2"), NameEx("z"))
+  }
+
   // regression for #143
   test("Series of substitutions") {
     val text =

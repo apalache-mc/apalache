@@ -175,6 +175,86 @@ class TestSanyImporterNoFlatten extends SanyImporterTestBase {
     expectSourceInfoInDefs(modules("Lib"))
   }
 
+  test("passing a constant operator as an argument") {
+    val root =
+      """---- MODULE D ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Apply(Op(_), y) == Op(y)
+        |Init == Apply(Init0, x)
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = load(root)
+    val init = modules("D").operDeclarations.find(_.name == "Init").getOrElse(fail("Init not found"))
+    init.body shouldBe OperEx(TlaOper.apply, NameEx("Apply"), NameEx("Init0"), NameEx("x"))
+  }
+
+  test("passing a constant operator through INSTANCE") {
+    val a =
+      """---- MODULE A ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Init == Init0(x)
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE B ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |I == INSTANCE A
+        |Init == I!Init
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = load(root, a)
+    val instance = modules("B").declarations
+      .collectFirst { case d: TlaInstanceDecl if d.name == "I" => d }
+      .getOrElse(fail("I not found"))
+    instance.substitutions.toMap.apply("Init0") shouldBe NameEx("Init0")
+    instance.substitutions.toMap.apply("x") shouldBe NameEx("x")
+    val init = modules("A").operDeclarations.find(_.name == "Init").getOrElse(fail("A!Init not found"))
+    init.body shouldBe OperEx(TlaOper.apply, NameEx("Init0"), NameEx("x"))
+  }
+
+  test("passing a constant operator through nested INSTANCEs") {
+    val a =
+      """---- MODULE A ----
+        |CONSTANT Init0(_)
+        |VARIABLE x
+        |Init == Init0(x)
+        |================================
+        |""".stripMargin
+    val b =
+      """---- MODULE B ----
+        |CONSTANT Init1(_)
+        |VARIABLE y
+        |I == INSTANCE A WITH Init0 <- Init1, x <- y
+        |Init == I!Init
+        |================================
+        |""".stripMargin
+    val root =
+      """---- MODULE C ----
+        |CONSTANT Init2(_)
+        |VARIABLE z
+        |J == INSTANCE B WITH Init1 <- Init2, y <- z
+        |Init == J!Init
+        |================================
+        |""".stripMargin
+
+    val (_, modules) = load(root, a, b)
+    val inner = modules("B").declarations
+      .collectFirst { case d: TlaInstanceDecl if d.name == "I" => d }
+      .getOrElse(fail("I not found"))
+    inner.substitutions.toMap.apply("Init0") shouldBe NameEx("Init1")
+    inner.substitutions.toMap.apply("x") shouldBe NameEx("y")
+    val outer = modules("C").declarations
+      .collectFirst { case d: TlaInstanceDecl if d.name == "J" => d }
+      .getOrElse(fail("J not found"))
+    outer.substitutions.toMap.apply("Init1") shouldBe NameEx("Init2")
+    outer.substitutions.toMap.apply("y") shouldBe NameEx("z")
+  }
+
   test("inner modules are rejected") {
     val root =
       """---- MODULE Root ----

@@ -192,6 +192,10 @@ class ExprOrOpArgNodeTranslator(
         // simply return a reference to the operator by name
         NameEx(context.symbolName(param))
 
+      // passing a constant operator, e.g., CONSTANT Op(_)
+      case const: OpDeclNode =>
+        NameEx(context.symbolName(const))
+
       case e =>
         throw new SanyImporterException(
             "Expected an operator definition as an argument, found: " + e
