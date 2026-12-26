@@ -113,7 +113,12 @@ class ExprOrOpArgNodeTranslator(
     for (node <- letIn.context.getOpDefs.elements.asScala.toList.reverse) {
       node match {
         case opdef: OpDefNode =>
-          val decl = OpDefTranslator(sourceStore, annotationStore, letInContext)
+          // Resolve siblings in the definition's own instance, without changing the context of the enclosing LET.
+          val lookupPrefix =
+            if (opdef.hasPath) opdef.getPathName.toString.split("!").toList
+            else letInContext.lookupPrefix
+          val definitionContext = letInContext.setLookupPrefix(lookupPrefix)
+          val decl = OpDefTranslator(sourceStore, annotationStore, definitionContext)
             .translate(opdef)
           letInDeclarations = letInDeclarations :+ decl
           letInContext = letInContext.push(DeclUnit(decl))

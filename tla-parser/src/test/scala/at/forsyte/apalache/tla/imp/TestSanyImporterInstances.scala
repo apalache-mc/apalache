@@ -243,6 +243,99 @@ class TestSanyImporterInstances extends SanyImporterTestBase {
     }
   }
 
+  test("INSTANCE in LET resolves sibling operators in the instantiated module (#3517)") {
+    val cnt =
+      """---- MODULE CntLetSmall ----
+        |CONSTANT Max
+        |VARIABLE u
+        |Small == u = Max
+        |Big == ~Small
+        |================================
+        |""".stripMargin
+    val rootText =
+      """---- MODULE issue3517 ----
+        |VARIABLE x
+        |Small == x = 100
+        |Large == LET Z == INSTANCE CntLetSmall WITH u <- x, Max <- 1 IN Z!Big
+        |Init == x = 1
+        |Next == UNCHANGED x
+        |Inv == ~Large
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(rootText), Seq(Source.fromString(cnt)))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+
+    val large = root.operDeclarations.find(_.name == "Large").getOrElse(fail("Large not found"))
+    large.body match {
+      case LetInEx(OperEx(TlaOper.apply, NameEx("Z!Big")), defs @ _*) =>
+        val big = defs.find(_.name == "Z!Big").getOrElse(fail("Z!Big not found"))
+        big.body match {
+          case OperEx(TlaBoolOper.not, OperEx(TlaOper.apply, NameEx(smallName))) =>
+            assert(smallName == "Z!Small")
+
+          case body => fail(s"Unexpected body of Z!Big: $body")
+        }
+
+      case body => fail(s"Unexpected body of Large: $body")
+    }
+  }
+
+  test("INSTANCE in LET inside a LOCAL operator preserves instance names (#3517)") {
+    val cnt =
+      """---- MODULE CntLetSmall ----
+        |CONSTANT Max
+        |VARIABLE u
+        |Small == u = Max
+        |Big == ~Small
+        |================================
+        |""".stripMargin
+    val outer =
+      """---- MODULE Outer ----
+        |VARIABLE x
+        |Outer == LET Z == INSTANCE CntLetSmall WITH u <- x, Max <- 1 IN Z!Big
+        |================================
+        |""".stripMargin
+    val rootText =
+      """---- MODULE Nested3517 ----
+        |VARIABLE x
+        |LOCAL J == INSTANCE Outer WITH x <- x
+        |Small == x = 100
+        |Large == J!Outer
+        |Init == x = 1
+        |Next == UNCHANGED x
+        |Inv == ~Large
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) =
+      sanyImporter.loadFromSource(Source.fromString(rootText), Seq(Source.fromString(cnt), Source.fromString(outer)))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+
+    val large = root.operDeclarations.find(_.name == "Large").getOrElse(fail("Large not found"))
+    large.body match {
+      case LetInEx(_, outerDef) =>
+        assert(outerDef.name.endsWith("!J!Outer"))
+        outerDef.body match {
+          case LetInEx(OperEx(TlaOper.apply, NameEx("Z!Big")), defs @ _*) =>
+            assert(defs.map(_.name) == Seq("Z!Small", "Z!Big"))
+            val big = defs.find(_.name == "Z!Big").get
+            big.body match {
+              case OperEx(TlaBoolOper.not, OperEx(TlaOper.apply, NameEx(smallName))) =>
+                assert(smallName == "Z!Small")
+
+              case body => fail(s"Unexpected body of Z!Big: $body")
+            }
+
+          case body => fail(s"Unexpected body of the local copy of J!Outer: $body")
+        }
+
+      case body => fail(s"Unexpected body of Large: $body")
+    }
+  }
+
   // regression for #112
   test("LET-IN inside INSTANCE") {
     val text =

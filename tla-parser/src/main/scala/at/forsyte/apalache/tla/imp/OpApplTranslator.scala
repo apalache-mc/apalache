@@ -146,9 +146,7 @@ class OpApplTranslator(
     val localContext = context
       .setLookupPrefix(namePrefix +: lookupPrefix)
       .setUseQualifiedNames(true)
-    // Qualify only the local name, as lookupPrefix already contains the instance path.
-    val decl = OpDefTranslator(sourceStore, annotationStore, localContext)
-      .translate(opdef, opdef.getLocalName.toString)
+    val decl = OpDefTranslator(sourceStore, annotationStore, localContext).translate(opdef)
 
     // translate operator arguments
     val exTran = ExprOrOpArgNodeTranslator(
