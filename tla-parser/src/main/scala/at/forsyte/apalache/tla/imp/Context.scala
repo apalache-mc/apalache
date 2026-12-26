@@ -123,6 +123,9 @@ trait Context {
    */
   def disjointUnion(other: Context): Context
 
+  /** The state used by `mkQualifiedNameIfAsked`. */
+  protected def useQualifiedNames: Boolean
+
   /**
    * Sometimes, the importer has to add a prefix to a declaration name, to guarantee the name uniqueness. For instance,
    * when we translate a LOCAL operator as a LET-IN expression, we may introduce a name collision. Node translators may
@@ -136,14 +139,21 @@ trait Context {
   def setUseQualifiedNames(flag: Boolean): Context
 
   /**
-   * Depending on the value of `useQualifiedNames`, produce either a fully qualified name, or keep the short name.
+   * Return `fullName`, or prepend `lookupPrefix` to `localName` when qualified names are enabled. Name resolution by
+   * `lookup` is independent of this choice.
    *
-   * @param name
-   *   a non-qualified name
-   * @return
-   *   either a qualified name or the passed name, depending on the value of `useQualifiedNames`
+   * @param fullName
+   *   the full SANY name, including any instance path
+   * @param localName
+   *   the operator name without its instance path
    */
-  def mkQualifiedNameIfAsked(name: String): String
+  def mkQualifiedNameIfAsked(fullName: String, localName: String): String = {
+    if (useQualifiedNames) {
+      (lookupPrefix :+ localName).mkString("!")
+    } else {
+      fullName
+    }
+  }
 }
 
 object Context {
@@ -174,7 +184,7 @@ object Context {
   // the actual implementation that otherwise would have disclosed the implementation details via its constructor.
   private class ContextImpl(
       val lookupPrefix: List[String],
-      val useQualifiedNames: Boolean,
+      override val useQualifiedNames: Boolean,
       val revList: List[ContextUnit],
       val unitMap: Map[String, ContextUnit])
       extends Context {
@@ -253,14 +263,6 @@ object Context {
 
     override def setUseQualifiedNames(flag: Boolean): Context = {
       new ContextImpl(lookupPrefix, flag, revList, unitMap)
-    }
-
-    override def mkQualifiedNameIfAsked(name: String): String = {
-      if (useQualifiedNames) {
-        (lookupPrefix :+ name).mkString("!")
-      } else {
-        name
-      }
     }
   }
 }

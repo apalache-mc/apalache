@@ -3162,6 +3162,16 @@ $ apalache-mc check --length=1 --inv=Inv LocalInstance3516.tla
 EXITCODE: OK
 ```
 
+### check LetInstance3517 succeeds: INSTANCE in LET resolves sibling operators in the instantiated module
+
+Regression test for issue 3517, see https://github.com/apalache-mc/apalache/issues/3517.
+
+```sh
+$ apalache-mc check --length=0 --inv=Inv LetInstance3517.tla
+...
+EXITCODE: OK
+```
+
 ### check Bug3493 succeeds: choosing from a set of records (array-encoding)
 
 Regression test for issue 3493, see https://github.com/apalache-mc/apalache/issues/3493.
