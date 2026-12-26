@@ -3152,6 +3152,16 @@ $ apalache-mc check --inv=Inv InlineAssumptions3318.tla | sed 's/I@.*//'
 EXITCODE: OK
 ```
 
+### check LocalInstance3516 succeeds: LOCAL INSTANCE resolves sibling operators in the instantiated module
+
+Regression test for issue 3516, see https://github.com/apalache-mc/apalache/issues/3516.
+
+```sh
+$ apalache-mc check --length=1 --inv=Inv LocalInstance3516.tla
+...
+EXITCODE: OK
+```
+
 ### check Bug3493 succeeds: choosing from a set of records (array-encoding)
 
 Regression test for issue 3493, see https://github.com/apalache-mc/apalache/issues/3493.

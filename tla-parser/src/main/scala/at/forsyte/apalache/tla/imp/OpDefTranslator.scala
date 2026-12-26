@@ -24,10 +24,12 @@ class OpDefTranslator(
   private val annotationExtractor: AnnotationExtractor =
     new AnnotationExtractor(annotationStore)
 
-  def translate(node: OpDefNode): TlaOperDecl = {
+  def translate(node: OpDefNode): TlaOperDecl = translate(node, node.getName.toString)
+
+  def translate(node: OpDefNode, declName: String): TlaOperDecl = {
     val params = node.getParams.toList.map(FormalParamTranslator().translate)
     val nodeName = node.getName.toString.intern()
-    val qualifiedOperatorName = context.mkQualifiedNameIfAsked(nodeName)
+    val qualifiedOperatorName = context.mkQualifiedNameIfAsked(declName.intern())
     val isRecursive = node.getInRecursive
 
     if (!isRecursive) {
