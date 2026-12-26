@@ -140,8 +140,11 @@ class OpApplTranslator(
     // BUG #576: the name of the local copy may clash with another name that is defined in the context.
     // Solution: add a unique identifier to the declaration name.
     val namePrefix = s"LOCAL${UID.unique}"
+    // The body of the LOCAL operator must resolve its names in the instance that defines it, e.g., J for J!Twice,
+    // not in the module that calls it. Otherwise, a sibling operator such as J!Up may resolve to Up of the caller.
+    val instancePrefix = opdef.getName.toString.split("!").dropRight(1).toList
     val localContext = context
-      .setLookupPrefix(namePrefix +: context.lookupPrefix)
+      .setLookupPrefix(namePrefix +: instancePrefix)
       .setUseQualifiedNames(true)
     val decl = OpDefTranslator(sourceStore, annotationStore, localContext).translate(opdef)
 

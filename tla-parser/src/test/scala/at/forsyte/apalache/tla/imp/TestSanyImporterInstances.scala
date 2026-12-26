@@ -458,4 +458,43 @@ class TestSanyImporterInstances extends SanyImporterTestBase {
     }
   }
 
+  test("LOCAL INSTANCE operator body resolves sibling operators in the instance") {
+    // regression: the body of J!Twice, where J is a LOCAL instance, must call J!Up, not Up of the calling module
+    val text =
+      """---- MODULE CSmall ----
+        |---- MODULE CntSmall ----
+        |VARIABLE u
+        |Up == u' = u
+        |Twice == Up /\ u = 1
+        |================================
+        |VARIABLE x
+        |LOCAL J == INSTANCE CntSmall WITH u <- x
+        |Up == x' = 7
+        |Init == x = 1
+        |Next == J!Twice
+        |================================
+        |""".stripMargin
+
+    // collect the names of all references in an expression
+    def namesIn(ex: TlaEx): Set[String] = ex match {
+      case NameEx(name)             => Set(name)
+      case LetInEx(body, defs @ _*) => namesIn(body) ++ defs.flatMap(d => namesIn(d.body))
+      case OperEx(_, args @ _*)     => args.flatMap(namesIn).toSet
+      case _                        => Set()
+    }
+
+    val (rootName, modules) = sanyImporter
+      .loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+    root.declarations.find(_.name == "Next") match {
+      case Some(TlaOperDecl(_, _, LetInEx(_, localDef))) =>
+        val names = namesIn(localDef.body)
+        assert(names.contains("J!Up"), s"expected J!Up among the names: $names")
+        assert(!names.contains("Up"), s"Up of the calling module must not be called: $names")
+
+      case d => fail("unexpected declaration of Next: " + d)
+    }
+  }
+
 }
