@@ -1,7 +1,7 @@
 package at.forsyte.apalache.tla.imp
 
 import at.forsyte.apalache.tla.lir.{LetInEx, NameEx, OperEx, OperParam, TlaEx, TlaOperDecl, ValEx}
-import at.forsyte.apalache.tla.lir.oper.{TlaArithOper, TlaOper, TlaSetOper}
+import at.forsyte.apalache.tla.lir.oper.{TlaArithOper, TlaBoolOper, TlaOper, TlaSetOper}
 import at.forsyte.apalache.tla.lir.values.{TlaInt, TlaIntSet}
 import at.forsyte.apalache.tla.lir.convenience.tla._
 import at.forsyte.apalache.tla.lir.UntypedPredefs._
@@ -202,6 +202,44 @@ class TestSanyImporterInstances extends SanyImporterTestBase {
         }
 
       case _ => fail("Unexpected operator structure")
+    }
+  }
+
+  test("LOCAL INSTANCE resolves sibling operators in the instantiated module (#3516)") {
+    val text =
+      """---- MODULE issue3516 ----
+        |---- MODULE CntSmall ----
+        |VARIABLE u
+        |Up == u' = u
+        |Twice == Up /\ u = 1
+        |================================
+        |VARIABLE x
+        |LOCAL J == INSTANCE CntSmall WITH u <- x
+        |Up == x' = 7
+        |Init == x = 1
+        |Next == J!Twice
+        |Inv == x /= 7
+        |================================
+        |""".stripMargin
+
+    val (rootName, modules) = sanyImporter.loadFromSource(Source.fromString(text))
+    val root = modules(rootName)
+    expectSourceInfoInDefs(root)
+
+    val next = root.operDeclarations.find(_.name == "Next").getOrElse(fail("Next not found"))
+    next.body match {
+      case LetInEx(OperEx(TlaOper.apply, NameEx(appliedName)), localDef) =>
+        assert(appliedName.startsWith("LOCAL"))
+        assert(appliedName.endsWith("!J!Twice"))
+        assert(localDef.name == appliedName)
+        localDef.body match {
+          case OperEx(TlaBoolOper.and, OperEx(TlaOper.apply, NameEx(upName)), _) =>
+            assert(upName == "J!Up")
+
+          case body => fail(s"Unexpected body of the local copy of J!Twice: $body")
+        }
+
+      case body => fail(s"Unexpected body of Next: $body")
     }
   }
 

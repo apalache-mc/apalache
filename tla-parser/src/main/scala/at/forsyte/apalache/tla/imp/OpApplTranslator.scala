@@ -140,10 +140,15 @@ class OpApplTranslator(
     // BUG #576: the name of the local copy may clash with another name that is defined in the context.
     // Solution: add a unique identifier to the declaration name.
     val namePrefix = s"LOCAL${UID.unique}"
+    val lookupPrefix =
+      if (opdef.hasPath) opdef.getPathName.toString.split("!").toList
+      else context.lookupPrefix
     val localContext = context
-      .setLookupPrefix(namePrefix +: context.lookupPrefix)
+      .setLookupPrefix(namePrefix +: lookupPrefix)
       .setUseQualifiedNames(true)
-    val decl = OpDefTranslator(sourceStore, annotationStore, localContext).translate(opdef)
+    // Qualify only the local name, as lookupPrefix already contains the instance path.
+    val decl = OpDefTranslator(sourceStore, annotationStore, localContext)
+      .translate(opdef, opdef.getLocalName.toString)
 
     // translate operator arguments
     val exTran = ExprOrOpArgNodeTranslator(
