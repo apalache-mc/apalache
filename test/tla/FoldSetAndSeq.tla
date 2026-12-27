@@ -1,4 +1,4 @@
------------------------- MODULE Folds ------------------------------------
+--------------------- MODULE FoldSetAndSeq ---------------------------------
 EXTENDS Integers, Apalache
 
 VARIABLE 

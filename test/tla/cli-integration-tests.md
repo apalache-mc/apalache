@@ -802,10 +802,10 @@ The outcome is: NoError
 EXITCODE: OK
 ```
 
-### check Folds succeeds
+### check FoldSetAndSeq succeeds
 
 ```sh
-$ apalache-mc check --inv=Inv --length=1 Folds.tla | sed 's/I@.*//'
+$ apalache-mc check --inv=Inv --length=1 FoldSetAndSeq.tla | sed 's/I@.*//'
 ...
 The outcome is: NoError
 ...
