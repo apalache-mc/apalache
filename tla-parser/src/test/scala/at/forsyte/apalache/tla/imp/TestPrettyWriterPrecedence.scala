@@ -71,10 +71,9 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
         else OperEx(ApalacheOper.foldSeq, operatorArg, seedArg, tuple())
 
       val original = call(lambda, seed)
-      // The printer hoists argument-local definitions. SANY should recover that hoisted tree,
-      // not the original argument-local LETs, and must not move any surrounding operands into it.
-      val expectedBody = call(name("Lambda3"), if (multipleDecls) appDecl(seedDecl) else bool(false))
-      val expected = letIn(if (multipleDecls) letIn(expectedBody, seedDecl) else expectedBody, lambdaDecl)
+      // In TLA+, LET Lambda3(p, q) == p IN Lambda3 is not an expression. Hence, the printer moves the definition of Lambda3
+      // in front of the operator call. It must not move any surrounding operands into this LET.
+      val expected = letIn(call(name("Lambda3"), seed), lambdaDecl)
       val contexts: Seq[(String, TlaEx => TlaEx)] = Seq(
           ("top level", ex => ex),
           ("issue 88", ex => and(eql(name("var0"), ex), eql(name("step"), int(0)))),
@@ -127,6 +126,7 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
         ("\\union", (lhs, rhs) => cup(lhs, rhs)),
         ("\\intersect", (lhs, rhs) => cap(lhs, rhs)),
         ("\\", (lhs, rhs) => setminus(lhs, rhs)),
+        ("\\X", (lhs, rhs) => times(lhs, rhs)),
     )
     val cases = for {
       (operatorName, applyUnary) <- unaryOperators
@@ -171,18 +171,16 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
   }
 
   test("nested set and function operators round-trip through SANY") {
-    val unaryOperators: Seq[(String, Int, TlaEx => TlaEx)] = Seq(
-        ("SUBSET", 80, ex => powSet(ex)),
-        ("UNION", 80, ex => union(ex)),
-        ("DOMAIN", 90, ex => dom(ex)),
+    val unaryOperators: Seq[(String, TlaEx => TlaEx)] = Seq(
+        ("SUBSET", ex => powSet(ex)),
+        ("UNION", ex => union(ex)),
+        ("DOMAIN", ex => dom(ex)),
     )
     val cases = for {
-      (outerOperatorName, outerPrecedence, applyOuterOperator) <- unaryOperators
-      (innerOperatorName, innerPrecedence, applyInnerOperator) <- unaryOperators
-      innerExpressionText = s"$innerOperatorName S"
-      operandText = if (innerPrecedence > outerPrecedence) innerExpressionText else s"($innerExpressionText)"
+      (outerOperatorName, applyOuterOperator) <- unaryOperators
+      (innerOperatorName, applyInnerOperator) <- unaryOperators
     } yield equalRoundTripCase(s"$outerOperatorName over $innerOperatorName",
-        applyOuterOperator(applyInnerOperator(name("S"))), s"$outerOperatorName $operandText")
+        applyOuterOperator(applyInnerOperator(name("S"))), s"$outerOperatorName $innerOperatorName S")
 
     assertRoundTrips(cases, "NestedSetPrefixRoundTrip")
   }
@@ -228,7 +226,7 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
     val labelledTuple = label(tuple(), "label0")
     val issueExample = in(concat(tuple(), label(concat(tuple(), tuple()), "label0")), enumSet())
     val cases = Seq(
-        equalRoundTripCase("issue example", issueExample, "<<>> \\o (label0 :: (<<>> \\o <<>>)) \\in {}"),
+        equalRoundTripCase("issue example", issueExample, "<<>> \\o (label0 :: <<>> \\o <<>>) \\in {}"),
         equalRoundTripCase("label on the left of an infix operator", concat(labelledTuple, tuple()),
             "(label0 :: <<>>) \\o <<>>"),
         equalRoundTripCase("label on the right of an infix operator", concat(tuple(), labelledTuple),
@@ -238,7 +236,7 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
         equalRoundTripCase("label as a function expression", appFun(label(name("a"), "label0"), int(1)),
             "(label0 :: a)[1]"),
         equalRoundTripCase("label as a function argument", appFun(name("a"), label(int(1), "label0")),
-            "a[(label0 :: 1)]"),
+            "a[label0 :: 1]"),
         equalRoundTripCase("label under a prefix operator", enabled(label(bool(false), "label0")),
             "ENABLED (label0 :: FALSE)"),
     )
@@ -256,12 +254,12 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
     val canonicalWrappedMap = map(wrappedMembership, name("z"), enumSet(int(2)))
     val canonicalCompoundMap = map(compoundMembership, name("z"), enumSet(int(2)))
     val cases = Seq(
-        equalRoundTripCase("ordinary map with multiple binders", ordinaryMap, "{ (u + v): u \\in S, v \\in T }"),
+        equalRoundTripCase("ordinary map with multiple binders", ordinaryMap, "{ u + v: u \\in S, v \\in T }"),
         equalRoundTripCase("scalar membership body", map(scalarBody, name("z"), name("T")),
             "{ ((~FALSE) \\in S): z \\in T }"),
         equalRoundTripCase("tuple membership body", map(tupleBody, name("z"), name("T")),
             "{ (<<x, y>> \\in S): z \\in T }"),
-        equalRoundTripCase("nested map body", nestedMap, "{ ({ (x \\in S): u \\in T }): v \\in S }"),
+        equalRoundTripCase("nested map body", nestedMap, "{ { (x \\in S): u \\in T }: v \\in S }"),
         RoundTripCase(
             "membership under singleton conjunction",
             map(and(wrappedMembership), name("z"), enumSet(int(2))),

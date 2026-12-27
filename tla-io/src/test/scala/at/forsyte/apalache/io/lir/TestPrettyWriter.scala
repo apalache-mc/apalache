@@ -296,13 +296,16 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     assert(expected == stringWriter.toString)
   }
 
-  test("one-line conjunction") {
+  test("a conjunction of three arguments is a list") {
     val writer = new PrettyWriter(printWriter, layout80)
     val expr = and(1.to(3).map(_ => name("verylongname")): _*)
     writer.write(expr)
     printWriter.flush()
     val expected =
-      """verylongname /\ verylongname /\ verylongname""".stripMargin
+      """
+        |  /\ verylongname
+        |  /\ verylongname
+        |  /\ verylongname""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -311,14 +314,14 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     val expr = impl(bool(true), and(1.to(5).map(_ => name("verylongname")): _*))
     writer.write(expr)
     printWriter.flush()
-    // a multi-line vertical box always breaks from the previous line, as otherwise it is incredibly hard to indent
+    // a list always starts on a new line, as otherwise it is incredibly hard to indent
     val expected =
-      """TRUE
-        |  => verylongname
-        |    /\ verylongname
-        |    /\ verylongname
-        |    /\ verylongname
-        |    /\ verylongname""".stripMargin
+      """TRUE =>
+        |  /\ verylongname
+        |  /\ verylongname
+        |  /\ verylongname
+        |  /\ verylongname
+        |  /\ verylongname""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -329,9 +332,16 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     writer.write(andEx)
     printWriter.flush()
     val expected =
-      """(verylongname \/ verylongname \/ verylongname)
-        |  /\ (verylongname \/ verylongname \/ verylongname)
-        |  /\ (verylongname \/ verylongname \/ verylongname)""".stripMargin
+      """
+        |  /\ \/ verylongname
+        |     \/ verylongname
+        |     \/ verylongname
+        |  /\ \/ verylongname
+        |     \/ verylongname
+        |     \/ verylongname
+        |  /\ \/ verylongname
+        |     \/ verylongname
+        |     \/ verylongname""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -341,7 +351,8 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     writer.write(not(andEx))
     printWriter.flush()
     val expected =
-      """~(verylongname
+      """~(
+        |  /\ verylongname
         |  /\ verylongname
         |  /\ verylongname)""".stripMargin
     assert(expected == stringWriter.toString)
@@ -401,7 +412,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     val expr = in(concat(tuple(), label(concat(tuple(), tuple()), "label0")), enumSet())
     writer.write(expr)
     printWriter.flush()
-    assert("<<>> \\o (label0 :: (<<>> \\o <<>>)) \\in {}" == stringWriter.toString)
+    assert("<<>> \\o (label0 :: <<>> \\o <<>>) \\in {}" == stringWriter.toString)
   }
 
   test("one-line exists") {
@@ -556,7 +567,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
         funfun(strToInt, smiley(strToInt, str("b"), int(2)), smiley(strToInt, str("c"), int(3))))
     writer.write(expr)
     printWriter.flush()
-    val expected = """"a" :> 1 @@ "b" :> 2 @@ "c" :> 3""".stripMargin
+    val expected = """"a" :> 1 @@ ("b" :> 2 @@ "c" :> 3)""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -632,7 +643,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     writer.write(expr)
     printWriter.flush()
     val expected =
-      """{ (x + y): x \in S, y \in T }""".stripMargin
+      """{ x + y: x \in S, y \in T }""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -669,7 +680,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     printWriter.flush()
     val expected =
       """{
-        |  (verylong1 + verylong2):
+        |  verylong1 + verylong2:
         |    verylong1 \in verylong3,
         |    verylong2 \in verylong4
         |}""".stripMargin
@@ -768,7 +779,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     val expr = except(name("f"), tuple(name("i"), name("k")), name("v"))
     writer.write(expr)
     printWriter.flush()
-    val expected = """[ f EXCEPT ![i, k] = v ]""".stripMargin
+    val expected = """[ f EXCEPT ![i][k] = v ]""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -938,11 +949,11 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     writer.write(expr)
     printWriter.flush()
     val expected =
-      """LET AVeryLongName(param1, param2) ==
-        |  param1 + param2
-        |IN
-        |LET BVeryLongName(param1, param2) ==
-        |  param1 + param2
+      """LET
+        |  AVeryLongName(param1, param2) ==
+        |    param1 + param2
+        |  BVeryLongName(param1, param2) ==
+        |    param1 + param2
         |IN
         |AVeryLongName(1, 2)
         |  * BVeryLongName(3, 4)""".stripMargin
@@ -959,12 +970,11 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
 
     writer.write(expr)
     printWriter.flush()
-    // LET declaration needs to be printed before the application
     val expected =
-      """(LET A(param1, param2) ==
+      """Foo(LET A(param1, param2) ==
         |  param1 + param2
         |IN
-        |Foo((A(1, 2))))""".stripMargin
+        |A(1, 2))""".stripMargin
     assert(expected == stringWriter.toString)
   }
 
@@ -1099,10 +1109,11 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
 
     writer.write(letInEx)
     printWriter.flush()
-    // Igor: I would prefer to have an actual line-break between the recursive signature and the operator definition.
-    // However, it is not clear to me how to enforce that in the pretty printer that we are using.
     val expected =
-      """LET RECURSIVE A(_) A(x) == 1 + A(x) IN
+      """LET
+        |  RECURSIVE A(_)
+        |  A(x) == 1 + A(x)
+        |IN
         |A(1)""".stripMargin
     assert(expected == stringWriter.toString)
   }
@@ -1156,7 +1167,7 @@ class TestPrettyWriter extends AnyFunSuite with BeforeAndAfterEach {
     writer.write(fDecl)
     printWriter.flush()
     val expected =
-      """f[x \in S, y \in S] == f[<<y, x>>]
+      """f[x \in S, y \in S] == f[y, x]
         |
         |""".stripMargin
     assert(expected == stringWriter.toString)

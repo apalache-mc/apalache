@@ -109,7 +109,7 @@ class TestPrettyWriterWithTypes extends AnyFunSuite with BeforeAndAfterEach {
       """(*
         |  @type: Bool;
         |*)
-        |ASSUME(x = TRUE)
+        |ASSUME x = TRUE
         |
         |""".stripMargin
     assert(expected == stringWriter.toString)
@@ -126,7 +126,7 @@ class TestPrettyWriterWithTypes extends AnyFunSuite with BeforeAndAfterEach {
       """(*
         |  @type: Bool;
         |*)
-        |ASSUME myAssume == (x = TRUE)
+        |ASSUME myAssume == x = TRUE
         |
         |""".stripMargin
     assert(expected == stringWriter.toString)

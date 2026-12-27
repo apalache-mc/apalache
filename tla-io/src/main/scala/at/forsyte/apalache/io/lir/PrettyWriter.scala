@@ -1,15 +1,13 @@
 package at.forsyte.apalache.io.lir
 
 import at.forsyte.apalache.io.PrettyPrinterError
-import at.forsyte.apalache.tla.lir.UntypedPredefs._
 import at.forsyte.apalache.tla.lir._
-import at.forsyte.apalache.tla.lir.convenience._
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.values._
 import org.bitbucket.inkytonik.kiama.output.PrettyPrinter
 
 import java.io.{File, FileWriter, PrintWriter, StringWriter}
-import scala.collection.immutable.{HashMap, HashSet}
+import scala.collection.immutable.HashMap
 
 /**
  * <p>A pretty printer to a file that formats a TLA+ expression to a given text width (normally, 80 characters). As
@@ -35,8 +33,6 @@ class PrettyWriter(
   val REC_FUN_UNDEFINED = "recFunNameUndefined"
   // when printing a recursive function, this variable contains its name
   private var recFunName: String = REC_FUN_UNDEFINED
-  // the stack of lambda declarations
-  private var lambdaStack: List[TlaOperDecl] = Nil
 
   private def prettyWriteDoc(doc: Doc): Unit = writer.write(pretty(doc, layout.textWidth).layout)
 
@@ -88,7 +84,7 @@ class PrettyWriter(
     prettyWriteDoc(declToDoc(decl) <> line <> line)
   }
 
-  def write(expr: TlaEx): Unit = prettyWriteDoc(exToDoc((0, 0), expr, sanitizeID))
+  def write(expr: TlaEx): Unit = prettyWriteDoc(exToDoc((0, 0), expr, parseableName))
 
   def writeComment(commentStr: String): Unit = {
     prettyWriteDoc(wrapWithComment(commentStr) <> line)
@@ -102,14 +98,14 @@ class PrettyWriter(
   def writeFooter(): Unit = prettyWriteDoc(moduleTerminalDoc)
 
   private def moduleNameDoc(name: String): Doc = {
-    val middle = s" MODULE ${sanitizeID(name)} "
+    val middle = s" MODULE ${parseableName(name)} "
     val nDashes = math.max(5, (layout.textWidth - middle.length) / 2) // int div rounds down
     s"${List.fill(nDashes)("-").mkString}$middle${List.fill(nDashes)("-").mkString}" <> line
   }
 
   private def moduleExtendsDoc(moduleNames: List[String]): Doc =
     if (moduleNames.isEmpty) emptyDoc
-    else line <> text("EXTENDS") <> space <> hsep(moduleNames.map(n => text(sanitizeID(n))), comma) <> line
+    else line <> text("EXTENDS") <> space <> hsep(moduleNames.map(n => text(parseableName(n))), comma) <> line
 
   private def moduleTerminalDoc: Doc =
     s"${List.fill(layout.textWidth)("=").mkString}" <> line
@@ -117,7 +113,7 @@ class PrettyWriter(
   def modToDoc(mod: TlaModule, extensionModuleNames: List[String] = List.empty): Doc = {
     moduleNameDoc(mod.name) <>
       moduleExtendsDoc(extensionModuleNames) <>
-      lsep((mod.declarations.toList.map(declToDoc(_))) :+ moduleTerminalDoc, line)
+      lsep(declsToDocs(mod.declarations) :+ moduleTerminalDoc, line)
   }
 
   /**
@@ -130,35 +126,20 @@ class PrettyWriter(
       expr: TlaEx,
       nameResolver: String => String): Doc = {
     expr match {
-      case NameEx(x) if x == "LAMBDA" =>
-        // this is reference to the lambda expression that was introduced ealier
-        lambdaStack match {
-          case Nil =>
-            throw new IllegalStateException("Expected LAMBDA to be introduced earlier")
-
-          case top :: _ =>
-            val paramsDoc =
-              if (top.formalParams.isEmpty)
-                text("")
-              else
-                ssep(top.formalParams.map(toDoc), "," <> softline)
-
-            group("LAMBDA" <> space <> paramsDoc <> text(":") <> space <>
-              exToDoc((0, 0), top.body, nameResolver))
-        }
-
       case NameEx(x) =>
         text(nameResolver(x))
-      case ValEx(TlaStr(str))                => text("\"%s\"".format(str))
+      case ValEx(TlaStr(str))                => text(quoted(str))
       case ValEx(TlaInt(value)) if value < 0 =>
         wrapWithParen(parentPrecedence, TlaArithOper.uminus.precedence, text(value.toString))
-      case ValEx(TlaInt(value)) => text(value.toString)
-      case ValEx(TlaBool(b))    => text(if (b) "TRUE" else "FALSE")
-      case ValEx(TlaBoolSet)    => text("BOOLEAN")
-      case ValEx(TlaIntSet)     => text("Int")
-      case ValEx(TlaNatSet)     => text("Nat")
-      case ValEx(TlaRealSet)    => text("Real")
-      case ValEx(TlaStrSet)     => text("STRING")
+      case ValEx(TlaInt(value))     => text(value.toString)
+      case ValEx(TlaBool(b))        => text(if (b) "TRUE" else "FALSE")
+      case ValEx(TlaBoolSet)        => text("BOOLEAN")
+      case ValEx(TlaIntSet)         => text("Int")
+      case ValEx(TlaNatSet)         => text("Nat")
+      case ValEx(TlaRealSet)        => text("Real")
+      case ValEx(TlaStrSet)         => text("STRING")
+      case ValEx(TlaRealInfinity)   => text("Infinity")
+      case ValEx(TlaDecimal(value)) => text(value.bigDecimal.toPlainString)
 
       case NullEx => text("\"NOP\"")
 
@@ -170,51 +151,64 @@ class PrettyWriter(
         // an empty set
         text("{}")
 
-      case OperEx(op @ TlaSetOper.enumSet, arg) =>
-        // a singleton set
-        group("{" <> exToDoc(op.precedence, arg, nameResolver) <> "}")
+      case OperEx(TlaSetOper.enumSet, arg) =>
+        // a singleton set. We print {(x \in S)}, as {x \in S} looks like the beginning of {x \in S: P}.
+        group("{" <> exToDoc(TlaSetOper.in.precedence, arg, nameResolver) <> "}")
 
-      case OperEx(op @ TlaSetOper.enumSet, args @ _*) =>
+      case OperEx(TlaSetOper.enumSet, args @ _*) =>
         // a set enumeration, e.g., { 1, 2, 3 }
-        val argDocs = args.map(exToDoc(op.precedence, _, nameResolver))
+        val argDocs = args.map(exToDoc((0, 0), _, nameResolver))
         val commaSeparated = folddoc(argDocs.toList, _ <> text(",") <@> _)
         group(braces(group(softline <> nest(commaSeparated, layout.indent)) <> softline))
 
-      case OperEx(op @ TlaFunOper.tuple, args @ _*) =>
+      case OperEx(TlaFunOper.tuple, args @ _*) =>
         // a tuple, e.g., <<1, 2, 3>>
-        val argDocs = args.map(exToDoc(op.precedence, _, nameResolver))
+        val argDocs = args.map(exToDoc((0, 0), _, nameResolver))
         val commaSeparated = ssep(argDocs.toList, text(",") <> softline)
         group(text("<<") <> nest(linebreak <> commaSeparated, layout.indent) <> linebreak <> ">>")
 
-      case OperEx(op, args @ _*) if op == TlaBoolOper.and || op == TlaBoolOper.or =>
-        // we are not using indented /\ and \/, as they are hard to get automatically
-        val sign = if (op == TlaBoolOper.and) "/\\" else "\\/"
+      case Infix(sign, precedence, lhs, rhs) =>
+        val lhsPrecedence = lhs match {
+          // a + b + c is (a + b) + c, so (a + b) does not need parentheses
+          case Infix(`sign`, _, _, _) if SymbolicOperators.leftAssociative.contains(sign) =>
+            (precedence._1 - 1, precedence._2 - 1)
 
-        if (args.isEmpty) {
-          val const = tla.bool(op == TlaBoolOper.and)
-          exToDoc(parentPrecedence, const, nameResolver)
-        } else {
-          val argDocs = args.map(exToDoc(op.precedence, _, nameResolver)).toList
-          val grouped =
-            if (argDocs.length <= 3) {
-              val doc = nest(folddoc(argDocs, _ <> line <> sign <> space <> _))
-              group(doc) // prefer a horizontal layout
-            } else {
-              val doc = nest(folddoc(argDocs, _ <> linebreak <> sign <> space <> _))
-              doc // prefer a vertical layout, here we could use the indented form
-            }
-          wrapWithParen(parentPrecedence, op.precedence, grouped)
+          case _ => precedence
         }
+        val lhsDoc = exToDoc(lhsPrecedence, lhs, nameResolver)
+        val doc = rhs match {
+          case BulletedList(_) if parentPrecedence == (0, 0) =>
+            // a =>
+            //   /\ b
+            //   /\ c
+            //   /\ d
+            lhsDoc <> space <> sign <> indented(rhs, nameResolver)
+
+          case _ =>
+            lhsDoc <> nest(line <> sign <> space <> exToDoc(precedence, rhs, nameResolver))
+        }
+        wrapWithParen(parentPrecedence, precedence, group(doc))
+
+      case OperEx(op @ (TlaBoolOper.and | TlaBoolOper.or)) =>
+        // an empty conjunction or disjunction
+        text(if (op == TlaBoolOper.and) "TRUE" else "FALSE")
+
+      case OperEx(TlaBoolOper.and | TlaBoolOper.or, arg) =>
+        exToDoc(parentPrecedence, arg, nameResolver)
+
+      case OperEx(op @ (TlaBoolOper.and | TlaBoolOper.or), args @ _*) =>
+        val doc = nest(hardline <> listToDoc(op, args, nameResolver))
+        if (parentPrecedence == (0, 0)) doc else parens(doc)
 
       case OperEx(op, x, set, pred)
           if op == TlaBoolOper.exists || op == TlaBoolOper.forall || op == TlaOper.chooseBounded =>
         val sign = PrettyWriter.bindingOps(op)
         val doc =
           group(
-              group(text(sign) <> space <> text(sanitizeID(x.toString)) <> space <>
+              group(text(sign) <> space <> exToDoc((0, 0), x, nameResolver) <> space <>
                 text(PrettyWriter.binaryOps(TlaSetOper.in)) <> softline <>
                 exToDoc(op.precedence, set, nameResolver) <> text(":")) <>
-                nest(line <> exToDoc(op.precedence, pred, nameResolver))
+                indented(pred, nameResolver)
           ) ///
 
         wrapWithParen(parentPrecedence, op.precedence, doc)
@@ -225,8 +219,8 @@ class PrettyWriter(
         val sign = PrettyWriter.bindingOps(op)
         val doc =
           group(
-              group(text(sign) <> space <> text(sanitizeID(x.toString)) <> space <> text(":")) <>
-                nest(line <> exToDoc(op.precedence, pred, nameResolver))
+              group(text(sign) <> space <> exToDoc((0, 0), x, nameResolver) <> space <> text(":")) <>
+                indented(pred, nameResolver)
           ) ///
 
         wrapWithParen(parentPrecedence, op.precedence, doc)
@@ -235,8 +229,8 @@ class PrettyWriter(
         val sign = PrettyWriter.bindingOps(op)
         val doc =
           group(
-              group(text(sign) <> space <> text(x.toString) <> ":") <>
-                nest(line <> exToDoc(op.precedence, pred, nameResolver))
+              group(text(sign) <> space <> exToDoc((0, 0), x, nameResolver) <> ":") <>
+                indented(pred, nameResolver)
           ) ///
 
         wrapWithParen(parentPrecedence, op.precedence, doc)
@@ -249,8 +243,7 @@ class PrettyWriter(
         val boxes =
           keys
             .zip(values)
-            .map(p =>
-              group(strNoQuotes(p._1) <> space <> "|->" <> nest(line <> exToDoc((0, 0), p._2, nameResolver)))) ///
+            .map(p => group(strNoQuotes(p._1) <> space <> "|->" <> indented(p._2, nameResolver))) ///
 
         group(brackets(nest(ssep(boxes.toList, comma <> line))))
 
@@ -278,10 +271,9 @@ class PrettyWriter(
                   nameResolver)))) ///
 
         val binders = ssep(boxes.toList, comma <> line)
-        val bodyDoc = exToDoc((0, 0), body, nameResolver)
         group(
             text("[") <>
-              nest(line <> binders <> space <> "|->" <> nest(line <> bodyDoc)) <> line <>
+              nest(line <> binders <> space <> "|->" <> indented(body, nameResolver)) <> line <>
               text("]")
         ) ////
 
@@ -297,8 +289,8 @@ class PrettyWriter(
                 "\\in" <> nest(line <> exToDoc(TlaSetOper.in.precedence, p._2, nameResolver)))) ///
 
         val binders = ssep(boxes.toList, comma <> line)
-        // Always put in parenthesis. Otherwise, SANY may be confused about { x \in S: x \in T }.
-        val bodyDoc = parens(exToDoc((0, 0), body, nameResolver))
+        // SANY is confused about { x \in S: x \in T }, so print { (x \in S): x \in T }
+        val bodyDoc = exToDoc(TlaSetOper.in.precedence, body, nameResolver)
         group(braces(nest(line <> bodyDoc <> text(":") <> nest(line <> binders)) <> line))
 
       case OperEx(TlaSetOper.filter, name, set, pred) =>
@@ -306,33 +298,28 @@ class PrettyWriter(
             exToDoc(TlaSetOper.in.precedence, name, nameResolver) <> softline <> "\\in" <>
               nest(line <> exToDoc(TlaSetOper.in.precedence, set, nameResolver))
         ) ///
-        // use the precedence (0, 0), as there is no need for parentheses around the predicate
-        val filter = exToDoc((0, 0), pred, nameResolver)
         group(
-            text("{") <> nest(line <> binding <> ":" <> nest(line <> filter)) <> line <> text("}")
+            text("{") <> nest(line <> binding <> ":" <> indented(pred, nameResolver)) <> line <> text("}")
         ) ///
 
-      // a function of a single argument
       case OperEx(TlaFunOper.app, funEx, argEx) =>
-        group(
-            exToDoc(TlaFunOper.app.precedence, funEx, nameResolver) <>
-              text("[") <> nest(linebreak <> exToDoc(TlaFunOper.app.precedence, argEx,
-                  nameResolver)) <> linebreak <> text("]")
-        ) ///
+        val funDoc = exToDoc(TlaFunOper.app.precedence, funEx, nameResolver)
+        group(funDoc <> accessorToDoc(argEx, nameResolver))
 
       case OperEx(TlaControlOper.ifThenElse, pred, thenEx, elseEx) =>
         val prec = TlaControlOper.ifThenElse.precedence
         val doc =
           group(
-              text("IF") <> space <> exToDoc(prec, pred, nameResolver) <> line <>
-                text("THEN") <> space <> exToDoc(prec, thenEx, nameResolver) <> line <>
-                text("ELSE") <> space <> exToDoc(prec, elseEx, nameResolver)
+              text("IF") <> indented(pred, nameResolver, space) <> line <>
+                text("THEN") <> indented(thenEx, nameResolver, space) <> line <>
+                text("ELSE") <> indented(elseEx, nameResolver, space)
           ) ///
 
         wrapWithParen(parentPrecedence, prec, doc)
 
       case OperEx(TlaControlOper.caseWithOther, otherEx, guardsAndUpdates @ _*) =>
-        val prec = TlaControlOper.caseWithOther.precedence
+        // do not let the arms swallow the text after CASE, e.g., CASE p -> (IF a THEN b ELSE c) [] q -> d
+        val prec = undelimitedInParens
         val (gs, us) = guardsAndUpdates.zipWithIndex.partition(_._2 % 2 == 0)
         val (guards, updates) = (gs.map(_._1), us.map(_._1))
         // format each guard-update pair (g, u) into ![g] = u
@@ -347,18 +334,11 @@ class PrettyWriter(
           if (otherEx == NullEx) {
             pairs
           } else {
-            // LetInEx needs explicit parenthesization: caseWithOther.precedence is (0, 0),
-            // so wrapWithParen never wraps when called from here, but LET-IN scope extends
-            // as far right as possible and would swallow any following /\ outside the CASE.
-            val otherDoc = otherEx match {
-              case LetInEx(_, _*) => parens(exToDoc(prec, otherEx, nameResolver))
-              case _              => exToDoc(prec, otherEx, nameResolver)
-            }
-            pairs :+ group("OTHER" <> nest(line <> "->" <> space <> otherDoc))
+            pairs :+ group("OTHER" <> nest(line <> "->" <> space <> exToDoc(prec, otherEx, nameResolver)))
           }
 
         val doc = group(text("CASE") <> nest(space <> folddoc(pairsWithOther.toList, _ <> line <> "[]" <> space <> _)))
-        wrapWithParen(parentPrecedence, prec, doc)
+        wrapWithParen(parentPrecedence, TlaControlOper.caseWithOther.precedence, doc)
 
       case opex @ OperEx(TlaControlOper.caseNoOther, guardsAndUpdates @ _*) =>
         // delegate this case to CASE with OTHER by passing NullEx
@@ -368,24 +348,23 @@ class PrettyWriter(
       case OperEx(TlaFunOper.except, funEx, keysAndValues @ _*) =>
         val (ks, vs) = TlaOper.deinterleave(keysAndValues)
 
+        // the indices of nested functions, e.g., <<i, j>> for ![i][j]
         val indexDocs = ks.collect {
           case OperEx(TlaFunOper.tuple, indices @ _*) =>
-            val docs = indices.map(exToDoc((0, 0), _, nameResolver))
-            ssep(docs.toList, text(",") <> softline)
+            hcat(indices.map(accessorToDoc(_, nameResolver)))
 
           case _ =>
             throw new MalformedTlaError("Malformed expression", expr)
         }
 
-        val valueDocs = vs.map(v => exToDoc((0, 0), v, nameResolver))
+        val valueDocs = vs.map(indented(_, nameResolver))
 
-        // format each key-value pair (k, v) into ![k] = v
+        // format each key-value pair (<<k>>, v) into ![k] = v
         val boxes =
           indexDocs
             .zip(valueDocs)
             .map { case (index, value) =>
-              group(text("!") <> brackets(index) <> space <> text("=") <>
-                nest(line <> value))
+              group(text("!") <> index <> space <> text("=") <> value)
             } ///
 
         val updates = ssep(boxes.toList, comma <> line)
@@ -399,11 +378,10 @@ class PrettyWriter(
 
       // a set of functions [S -> T]
       case OperEx(TlaSetOper.funSet, domain, coDomain) =>
+        // the precedence of \in, as [x \in S -> T] looks like the beginning of [x \in S |-> e]
         val doc =
-          exToDoc(TlaSetOper.funSet.precedence, domain, nameResolver) <>
-            nest(line <>
-              text("->") <> space <>
-              exToDoc(TlaSetOper.funSet.precedence, coDomain, nameResolver))
+          exToDoc(TlaSetOper.in.precedence, domain, nameResolver) <>
+            nest(line <> text("->") <> space <> exToDoc((0, 0), coDomain, nameResolver))
         group(brackets(doc))
 
       // a labelled expression L3(a, b) :: 42
@@ -420,25 +398,20 @@ class PrettyWriter(
 
         val doc =
           text(name) <> optionalArgs <> space <> "::" <>
-            nest(line <> exToDoc(oper.precedence, decoratedExpr, nameResolver))
+            indented(decoratedExpr, nameResolver)
         // A label extends to the right, so treat it as undelimited when deciding whether its parent must group it.
         group(wrapWithParen(parentPrecedence, (0, 0), doc))
 
       // [A]_vars or <A>_vars
       case OperEx(op, action, vars) if op == TlaActionOper.stutter || op == TlaActionOper.nostutter =>
-        val actionDoc = exToDoc(op.precedence, action, nameResolver)
+        val actionDoc = exToDoc((0, 0), action, nameResolver)
         val wrappedAction =
           if (op == TlaActionOper.stutter) brackets(actionDoc) else text("<<") <> actionDoc <> text(">>")
-        val doc =
-          wrappedAction <> "_" <> subscriptToDoc(vars, nameResolver)
-        wrapWithParen(parentPrecedence, op.precedence, group(doc))
+        group(wrappedAction <> "_" <> subscriptToDoc(vars, nameResolver))
 
       case OperEx(op, vars, action) if op == TlaTempOper.weakFairness || op == TlaTempOper.strongFairness =>
         val sign = if (op == TlaTempOper.weakFairness) "WF" else "SF"
-        val doc =
-          sign <> "_" <> subscriptToDoc(vars, nameResolver) <>
-            parens(exToDoc(op.precedence, action, nameResolver))
-        wrapWithParen(parentPrecedence, op.precedence, group(doc))
+        group(sign <> "_" <> subscriptToDoc(vars, nameResolver) <> parens(exToDoc((0, 0), action, nameResolver)))
 
       case OperEx(TlaFunOper.recFunRef) =>
         text(recFunName) // even if the name is undefined, print it
@@ -446,29 +419,28 @@ class PrettyWriter(
       // a unary operator that is mapped to Apalache IR
       case OperEx(op, arg) if PrettyWriter.unaryOps.contains(op) =>
         val argDoc = arg match {
-          case NameEx(_) | ValEx(_) | OperEx(_, _) => exToDoc(op.precedence, arg, nameResolver)
-          case _                                   => parens(exToDoc((0, 0), arg, nameResolver))
+          case OperEx(inner, _) if PrettyWriter.unaryOps.contains(inner) && op != TlaArithOper.uminus =>
+            // there is only one way to read []~A
+            exToDoc((0, 0), arg, nameResolver)
+
+          case Infix(_, _, _, _) | OperEx(TlaSetOper.times, _*) =>
+            // print ~(a = b), though TLA+ allows for ~a = b
+            parens(exToDoc((0, 0), arg, nameResolver))
+
+          case _ => exToDoc(op.precedence, arg, nameResolver)
         }
         val doc = text(PrettyWriter.unaryOps(op)) <> argDoc
         wrapWithParen(parentPrecedence, op.precedence, doc)
 
-      // a binary infix operator that is mapped to Apalache IR
-      case OperEx(op, lhs, rhs) if PrettyWriter.binaryOps.contains(op) =>
-        val doc =
-          exToDoc(op.precedence, lhs, nameResolver) <>
-            nest(line <>
-              text(PrettyWriter.binaryOps(op)) <> space <>
-              exToDoc(op.precedence, rhs, nameResolver))
-        wrapWithParen(parentPrecedence, op.precedence, group(doc))
+      case OperEx(TlaOper.apply, NameEx(name), arg) if SymbolicOperators.prefix.contains(name) =>
+        val precedence = SymbolicOperators.prefix(name)
+        // the operator -. is applied as -a
+        val doc = name.stripSuffix(".") <> exToDoc(precedence, arg, nameResolver)
+        wrapWithParen(parentPrecedence, precedence, doc)
 
-      // a user-defined binary infix operator such as :> or @@
-      case OperEx(TlaOper.apply, NameEx(operName), lhs, rhs) if PrettyWriter.userDefinedBinaryOps.contains(operName) =>
-        val doc =
-          exToDoc((0, 0), lhs, nameResolver) <>
-            nest(line <>
-              text(operName) <> space <>
-              exToDoc((0, 0), rhs, nameResolver))
-        wrapWithParen(parentPrecedence, (0, 0), group(doc))
+      case OperEx(TlaOper.apply, NameEx(name), arg) if SymbolicOperators.postfix.contains(name) =>
+        val precedence = SymbolicOperators.postfix(name)
+        wrapWithParen(parentPrecedence, precedence, exToDoc(precedence, arg, nameResolver) <> name)
 
       // a n-ary operator that is mapped to Apalache IR
       case OperEx(op, args @ _*) if PrettyWriter.naryOps.contains(op) =>
@@ -481,31 +453,19 @@ class PrettyWriter(
         val (decls, newArgs) = extractDecls(args)
 
         // apply an operator by its name, e.g., F(x)
-        val argDocs = newArgs.map(exToDoc(op.precedence, _, nameResolver)).toList
-        val commaSeparated = ssep(argDocs, "," <> softline)
-
-        val doc =
-          if (args.isEmpty) {
-            text(parseableName(name))
-          } else if (decls.isEmpty) {
-            group(parseableName(name) <> parens(commaSeparated))
-          } else {
-            letToDocInParens(decls, parseableName(name) <> parens(commaSeparated))
-          }
+        val application = parseableName(name) <> argsToDoc(newArgs, nameResolver)
+        val doc = if (decls.isEmpty) group(application) else letToDocInParens(decls, application)
 
         wrapWithParen(parentPrecedence, op.precedence, doc)
 
       case OperEx(op @ TlaOper.apply, operEx, args @ _*) =>
         // apply an operator by its definition, e.g., (LAMBDA x: x)(y)
-        val argDocs = args.map(exToDoc(op.precedence, _, nameResolver)).toList
-        val commaSeparated = ssep(argDocs, "," <> softline)
-        val doc = group(parens(exToDoc((0, 0), operEx, nameResolver)) <> parens(commaSeparated))
-
-        wrapWithParen(parentPrecedence, op.precedence, doc)
+        val operDoc = parens(exToDoc((0, 0), operEx, nameResolver))
+        wrapWithParen(parentPrecedence, op.precedence, group(operDoc <> argsToDoc(args, nameResolver)))
 
       case OperEx(op, args @ _*) =>
         val (decls, newArgs) = extractDecls(args)
-        val argDocs = newArgs.map(exToDoc(op.precedence, _, nameResolver)).toList
+        val argDocs = newArgs.map(exToDoc((0, 0), _, nameResolver)).toList
         val commaSeparated = ssep(argDocs, "," <> softline)
         // The standard operators may contain a '!' that refers to the standard module. Remove it.
         val lastIndexOfBang = op.name.lastIndexOf("!")
@@ -522,20 +482,16 @@ class PrettyWriter(
 
         wrapWithParen(parentPrecedence, op.precedence, doc)
 
-      case LetInEx(body, d @ TlaOperDecl("LAMBDA", _, _)) =>
-        // save the declaration and unpack it later, when NameEx(LAMBDA) is met
-        lambdaStack = d :: lambdaStack // push the lambda definition on the top
-        val doc = exToDoc((0, 0), body, nameResolver)
-        lambdaStack = lambdaStack.tail // pop the lambda definition
-        doc
+      case LetInEx(NameEx("LAMBDA"), TlaOperDecl("LAMBDA", params, body)) =>
+        val paramsDoc = if (params.isEmpty) emptyDoc else space <> ssep(params.map(toDoc), "," <> softline)
+        group("LAMBDA" <> paramsDoc <> ":" <> space <> exToDoc((0, 0), body, nameResolver))
 
       case LetInEx(body, decls @ _*) =>
-        def eachDecl(d: TlaOperDecl) = {
-          group("LET" <> space <> declToDoc(d) <> line <> "IN")
+        val declsDoc = declsToDocs(decls) match {
+          case List(declDoc) if !decls.exists(_.isRecursive) => group("LET" <> space <> declDoc <> line <> "IN")
+          case declDocs => "LET" <> nest(hardline <> ssep(declDocs, hardline)) <> hardline <> "IN"
         }
-
-        val doc = group(ssep(decls.map(eachDecl).toList, line) <>
-          line <> exToDoc((0, 0), body, nameResolver))
+        val doc = group(declsDoc <> line <> exToDoc((0, 0), body, nameResolver))
         // Wrap in parens when nested inside another expression. In TLA+,
         // `LET c == f IN expr` scope extends as far right as possible, so
         // `f' = LET c == f IN [...] /\ g' = g` parses as
@@ -554,20 +510,16 @@ class PrettyWriter(
   }
 
   /**
-   * On TLA+ files, we can't have LET..IN expressions as arguments. This is a helper function to extract the
-   * declarations so they can be printed before the operator application that would use them as arguments.
+   * In TLA+, LET Op(x) == e IN Op cannot be an argument, as it is an operator, not an expression. This is a helper
+   * function to extract the declarations so they can be printed before the operator application that would use them as
+   * arguments.
    */
   def extractDecls(exprs: Seq[TlaEx]): (List[Doc], Seq[TlaEx]) = {
-    val decls = exprs.collect {
-      case LetInEx(_, TlaOperDecl("LAMBDA", _, _)) => Nil
-      case LetInEx(_, decls @ _*)                  => decls
-      case _                                       => Nil
-    }
-    val newArgs = exprs.collect {
-      case expr @ LetInEx(_, TlaOperDecl("LAMBDA", _, _)) => expr
-      case LetInEx(body, _)                               => body
-      case expr                                           => expr
-    }
+    val (decls, newArgs) = exprs.map {
+      case expr @ LetInEx(_, TlaOperDecl("LAMBDA", _, _))                           => (Nil, expr)
+      case LetInEx(body @ NameEx(name), decls @ _*) if decls.exists(_.name == name) => (decls, body)
+      case expr                                                                     => (Nil, expr)
+    }.unzip
 
     (decls.flatten.map(d => group("LET" <> space <> declToDoc(d) <> line <> "IN")).toList, newArgs)
   }
@@ -583,36 +535,62 @@ class PrettyWriter(
             }))
   }
 
-  def declToDoc(decl: TlaDecl, nameResolver: String => String = sanitizeID): Doc = {
+  def declToDoc(decl: TlaDecl, nameResolver: String => String = parseableName): Doc = decl match {
+    case oper: TlaOperDecl if oper.isRecursive =>
+      recursiveToDoc(oper) <> hardline <> definitionToDoc(oper, nameResolver)
+    case _ => definitionToDoc(decl, nameResolver)
+  }
+
+  /**
+   * Print the declarations of a module or LET-IN. In contrast to `declToDoc`, print RECURSIVE before the first use of
+   * the operator. This use may precede the definition of the operator, if several operators call one another.
+   */
+  private def declsToDocs(decls: Seq[TlaDecl]): List[Doc] = {
+    def uses(decl: TlaDecl, name: String): Boolean = decl match {
+      case TlaOperDecl(_, _, body) => UsedNames(body).contains(name)
+      case _                       => false
+    }
+
+    val recursive = decls.collect { case d: TlaOperDecl if d.isRecursive => d }
+    val firstUses = recursive.groupBy(op => decls.find(d => d.eq(op) || uses(d, op.name)).map(_.ID))
+    decls.toList.map { decl =>
+      val headers = firstUses.getOrElse(Some(decl.ID), Seq.empty).map(recursiveToDoc(_) <> hardline)
+      hcat(headers) <> definitionToDoc(decl, parseableName)
+    }
+  }
+
+  private def recursiveToDoc(decl: TlaOperDecl): Doc =
+    "RECURSIVE" <> space <> toDoc(OperParam(decl.name, decl.formalParams.length))
+
+  private def definitionToDoc(decl: TlaDecl, nameResolver: String => String): Doc = {
     val annotations = declAnnotator(layout)(decl)
+
+    // print the annotations in a comment above the declaration
+    def withComment(doc: Doc): Doc =
+      annotations.map(wrapWithComment(_) <> line <> doc).getOrElse(doc)
+
+    // print `keyword name` or `keyword (* annotations *) name`
+    def declareName(keyword: String, name: Doc): Doc =
+      if (annotations.isEmpty) group(keyword <> space <> name) else keyword <> nest(line <> withComment(name))
+
+    // print `keyword body` or `keyword name == body`
+    def fact(keyword: String, definedName: Option[String], body: TlaEx): Doc = {
+      val nameDoc = definedName.map(name => space <> parseableName(name) <> space <> "==").getOrElse(emptyDoc)
+      withComment(group(keyword <> nameDoc <> indented(body, nameResolver)))
+    }
 
     decl match {
       case TlaConstDecl(name) =>
-        if (annotations.isEmpty) {
-          group("CONSTANT" <> space <> parseableName(name))
-        } else {
-          "CONSTANT" <> nest(line <> wrapWithComment(annotations.get) <> line <> parseableName(name))
-        }
+        declareName("CONSTANT", parseableName(name))
 
       case TlaVarDecl(name) =>
-        if (annotations.isEmpty) {
-          group("VARIABLE" <> space <> parseableName(name))
-        } else {
-          "VARIABLE" <> nest(line <> wrapWithComment(annotations.get) <> line <> parseableName(name))
-        }
+        declareName("VARIABLE", parseableName(name))
 
       case TlaAssumeDecl(definedName, body) =>
-        val doc = definedName match {
-          case None       => group("ASSUME" <> parens(exToDoc((0, 0), body, nameResolver)))
-          case Some(name) => group("ASSUME" <+> name <+> "==" <+> parens(exToDoc((0, 0), body, nameResolver)))
-        }
+        fact("ASSUME", definedName, body)
 
-        if (annotations.isEmpty) {
-          doc
-        } else {
-          // there is no use case for annotations of assume, but we nevertheless implement it
-          wrapWithComment(annotations.get) <> line <> doc
-        }
+      case TlaTheoremDecl(name, body) =>
+        fact("THEOREM", Some(name), body)
 
       // a declaration of a recursive function
       case TlaOperDecl(name, List(), OperEx(TlaFunOper.recFunDef, body, keysAndValues @ _*)) =>
@@ -633,51 +611,104 @@ class PrettyWriter(
         val binders = ssep(boxes.toList, comma <> line)
 
         // set the name of the recursive function. TLA+ forbids mutual recursion, so we do not need a stack
-        recFunName = name
+        recFunName = parseableName(name)
         // [x \in S]
         val binding = brackets(binders)
         // f[x \in S] == e
         val doc =
-          parseableName(name) <> binding <> space <> "==" <> space <> exToDoc((0, 0), body, nameResolver)
+          parseableName(name) <> binding <> space <> "==" <> indented(body, nameResolver)
         recFunName = REC_FUN_UNDEFINED
-        if (annotations.isEmpty) {
-          group(doc)
-        } else {
-          wrapWithComment(annotations.get) <> line <> group(doc)
-        }
+        withComment(group(doc))
 
-      // an operator declaration (may be recursive)
-      case tod @ TlaOperDecl(name, params, body) =>
-        val recPreambule =
-          if (!tod.isRecursive) {
-            None
-          } else {
-            Some("RECURSIVE" <> space <> toDoc(OperParam(parseableName(name), params.length)))
-          }
-
-        val paramsDoc =
-          if (params.isEmpty) {
-            text("")
-          } else {
-            parens(ssep(params.map(toDoc), "," <> softline))
-          }
-
-        val declDoc =
-          group(parseableName(name) <> paramsDoc <> space <> "==" <> nest(line <> exToDoc((0, 0), body, nameResolver)))
-        if (annotations.isEmpty) {
-          recPreambule.map(_ <> line <> declDoc).getOrElse(declDoc)
-        } else {
-          val withComment = wrapWithComment(annotations.get) <> line <> declDoc
-          recPreambule.map(_ <> line <> withComment).getOrElse(withComment)
-        }
+      case TlaOperDecl(name, params, body) =>
+        withComment(group(signatureToDoc(name, params.map(toDoc)) <> space <> "==" <> indented(body, nameResolver)))
     }
   }
 
-  private def toDoc(param: OperParam): Doc = {
-    if (param.isOperator) {
-      group(parseableName(param.name) <> parens(ssep(List.fill(param.arity)("_"), "," <> softline)))
-    } else {
-      parseableName(param.name)
+  // Print A, A(x, y), x ++ y, etc.
+  private def signatureToDoc(name: String, params: List[Doc]): Doc = params match {
+    case Nil                                                      => parseableName(name)
+    case List(lhs, rhs) if SymbolicOperators.infix.contains(name) => lhs <> space <> name <> space <> rhs
+    case List(arg) if SymbolicOperators.prefix.contains(name)     => name <> space <> arg
+    case List(arg) if SymbolicOperators.postfix.contains(name)    => arg <> space <> name
+    case _ => parseableName(name) <> parens(ssep(params, "," <> softline))
+  }
+
+  // Print a parameter such as x, Op(_, _), _ ++ _.
+  private def toDoc(param: OperParam): Doc =
+    group(signatureToDoc(param.name, List.fill(param.arity)("_")))
+
+  // Print the arguments of an operator: (x, y).
+  private def argsToDoc(args: Seq[TlaEx], nameResolver: String => String): Doc = args match {
+    case Seq() => emptyDoc
+    // In contrast to `F( + )`, the text `F(+)` contains the operator `(+)`
+    case Seq(NameEx(name)) if SymbolicOperators.contains(name) => parens(space <> name <> space)
+    case _ => parens(ssep(args.map(exToDoc((0, 0), _, nameResolver)).toList, "," <> softline))
+  }
+
+  // Print what follows a function when it is applied to an argument or updated with EXCEPT: [i], [i, j], or .field
+  private def accessorToDoc(arg: TlaEx, nameResolver: String => String): Doc = arg match {
+    case ValEx(TlaStr(field)) if PrettyWriter.isFieldName(field) =>
+      "." <> field
+
+    case OperEx(TlaFunOper.tuple, indices @ _*) if indices.length > 1 =>
+      val docs = indices.map(exToDoc((0, 0), _, nameResolver)).toList
+      brackets(nest(linebreak <> ssep(docs, "," <> softline)) <> linebreak)
+
+    case _ =>
+      brackets(nest(linebreak <> exToDoc((0, 0), arg, nameResolver)) <> linebreak)
+  }
+
+  // Print an expression with additional indentation, separated from the previous text
+  private def indented(ex: TlaEx, nameResolver: String => String, separator: Doc = line): Doc = ex match {
+    case BulletedList(_) => exToDoc((0, 0), ex, nameResolver)
+    case _               => nest(separator <> exToDoc((0, 0), ex, nameResolver))
+  }
+
+  // Print a list of conjunctions or disjunctions. TLA+ recognizes a list by the alignment of its bullets. As the layout
+  // library does not tell us the current column reliably, a list always starts on a new line.
+  private def listToDoc(op: TlaOper, args: Seq[TlaEx], nameResolver: String => String): Doc = {
+    val items = args.map { arg =>
+      val argDoc = arg match {
+        case BulletedList(innerOp) => listToDoc(innerOp, arg.asInstanceOf[OperEx].args, nameResolver)
+        case _                     => exToDoc((0, 0), arg, nameResolver)
+      }
+      PrettyWriter.binaryOps(op) <> space <> nest(argDoc, 3)
+    }
+    ssep(items.toList, hardline)
+  }
+
+  // Match a conjunction or a disjunction that has to be printed as a list. TLA+ parses a /\ b /\ c as (a /\ b) /\ c.
+  // Hence, we have to print a conjunction of three arguments like this:
+  //
+  // /\ a
+  // /\ b
+  // /\ c
+  private object BulletedList {
+    def unapply(ex: TlaEx): Option[TlaOper] = ex match {
+      case OperEx(op @ (TlaBoolOper.and | TlaBoolOper.or), _, _, _, _*) => Some(op)
+      case _                                                            => None
+    }
+  }
+
+  // A line break that is always there, in contrast to `line`, which `group` turns into a space, if there is enough space
+  // on the line. The trick is that this space is longer than any line.
+  private val hardline: Doc = line(" " * (layout.textWidth + 1))
+
+  // The precedence of a parent that puts expressions like LET-IN and IF-THEN-ELSE in parentheses, but not the other ones.
+  private val undelimitedInParens: (Int, Int) = (1, 1)
+
+  // Match the application of a binary operator that is written between its arguments: a + b.
+  private object Infix {
+    def unapply(ex: TlaEx): Option[(String, (Int, Int), TlaEx, TlaEx)] = ex match {
+      case OperEx(TlaOper.apply, NameEx(name), lhs, rhs) =>
+        // a user-defined operator such as a ++ b
+        SymbolicOperators.infix.get(name).map((name, _, lhs, rhs))
+
+      case OperEx(op, lhs, rhs) =>
+        PrettyWriter.binaryOps.get(op).map((_, op.precedence, lhs, rhs))
+
+      case _ => None
     }
   }
 
@@ -685,7 +716,8 @@ class PrettyWriter(
     // An expression has to be wrapped with parentheses if:
     //  1. The expression precedence is not entirely to the right of its parent's precedence, and
     //  2. The parent's precedence is not (0, 0). That is, (0, 0) consumes (0, 0).
-    if (!(exprPrecedence._1 > parentPrecedence._2) && parentPrecedence != (0, 0)) {
+    //  3. The expression does not have the highest precedence, as A(x), f[x], or {x} do. They have clear boundaries.
+    if (!(exprPrecedence._1 > parentPrecedence._2) && parentPrecedence != (0, 0) && exprPrecedence._1 < 160) {
       // the expression precedence is not entirely to the right of its parent's precedence
       parens(doc)
     } else {
@@ -696,8 +728,8 @@ class PrettyWriter(
   private def subscriptToDoc(subscript: TlaEx, nameResolver: String => String): Doc = {
     val doc = exToDoc((0, 0), subscript, nameResolver)
     subscript match {
-      case NameEx(_) | ValEx(TlaBool(_)) => doc
-      case _                             => parens(doc)
+      case NameEx(_) | ValEx(TlaBool(_)) | OperEx(TlaOper.apply, NameEx(_)) | OperEx(TlaFunOper.tuple, _*) => doc
+      case _ => parens(doc)
     }
   }
 
@@ -734,14 +766,36 @@ class PrettyWriter(
 
   // Sanitize an identifier to ensure it can be read by TLC
   private def sanitizeID(s: String): String = {
-    val s0 = if (validIdentifierPrefix.findPrefixOf(s).isDefined) s else "id" + s
-    invalidIdentifierParts.replaceAllIn(s0, "_")
+    if (PrettyWriter.reservedWords.contains(s)) {
+      s + "_"
+    } else {
+      val s0 = if (validIdentifierPrefix.findPrefixOf(s).isDefined) s else "id" + s
+      invalidIdentifierParts.replaceAllIn(s0, "_")
+    }
   }
 
   private def parseableName(name: String): String = {
-    // An operator name may contain '!' if it comes from an instance. Replace '!' with "_i_".
-    // Additionally, the name may contain '$', which is produced during preprocessing. Replace '$' with "_si_".
-    sanitizeID(name.replaceAll("!", "_i_").replaceAll("\\$", "_si_"))
+    if (SymbolicOperators.contains(name)) {
+      name
+    } else {
+      // An operator name may contain '!' if it comes from an instance. Replace '!' with "_i_".
+      // Additionally, the name may contain '$', which is produced during preprocessing. Replace '$' with "_si_".
+      sanitizeID(name.replaceAll("!", "_i_").replaceAll("\\$", "_si_"))
+    }
+  }
+
+  // Print a string literal
+  private def quoted(str: String): String = {
+    val escaped = str.flatMap {
+      case '\\' => "\\\\"
+      case '"'  => "\\\""
+      case '\n' => "\\n"
+      case '\t' => "\\t"
+      case '\r' => "\\r"
+      case '\f' => "\\f"
+      case c    => c.toString
+    }
+    "\"" + escaped + "\""
   }
 
   def close(): Unit = writer.close()
@@ -773,6 +827,17 @@ object PrettyWriter {
     buf.toString()
   }
 
+  // the words that cannot be used as identifiers, see Section 15.1.1 of Specifying Systems
+  private val reservedWords: Set[String] =
+    ("ACTION ASSUME ASSUMPTION AXIOM BY CASE CHOOSE CONSTANT CONSTANTS COROLLARY DEF DEFINE DEFS DOMAIN " +
+      "ELSE ENABLED EXCEPT EXTENDS HAVE HIDE IF IN INSTANCE LAMBDA LEMMA LET LOCAL MODULE NEW OBVIOUS " +
+      "OMITTED ONLY OTHER PICK PROOF PROPOSITION PROVE QED RECURSIVE SF_ STATE SUBSET SUFFICES TAKE " +
+      "TEMPORAL THEN THEOREM UNCHANGED UNION USE VARIABLE VARIABLES WF_ WITH WITNESS").split(" ").toSet
+
+  // Can we write r.field instead of r["field"]?
+  private def isFieldName(field: String): Boolean =
+    field.matches("_*[a-zA-Z][a-zA-Z0-9_]*") && !reservedWords.contains(field) && !field.matches("(WF|SF)_.*")
+
   protected val unaryOps = HashMap(
       TlaBoolOper.not -> "~",
       TlaArithOper.uminus -> "-",
@@ -789,6 +854,8 @@ object PrettyWriter {
     HashMap(
         TlaOper.eq -> "=",
         TlaOper.ne -> "/=",
+        TlaBoolOper.and -> "/\\",
+        TlaBoolOper.or -> "\\/",
         TlaBoolOper.implies -> "=>",
         TlaBoolOper.equiv -> "<=>",
         TlaArithOper.plus -> "+",
@@ -815,10 +882,6 @@ object PrettyWriter {
         TlaSeqOper.concat -> "\\o",
         ApalacheOper.assign -> ":=",
     ) ////
-
-  // binary operators that are not mapped to Apalache operators
-  protected val userDefinedBinaryOps =
-    HashSet(":>", "@@")
 
   protected val naryOps: Map[TlaOper, String] = HashMap(
       TlaSetOper.times -> "\\X"
