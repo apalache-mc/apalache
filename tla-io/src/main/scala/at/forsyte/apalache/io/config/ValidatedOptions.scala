@@ -31,8 +31,8 @@ final case class CommandInitializationOptions(
     extends ValidatedOptions
 
 /**
- * Input and output values injected into the frontend passes. If `flatten` is false, the parser writes all modules to
- * the output as they are, see `parse --no-flatten`.
+ * Input and output values injected into the frontend passes. If `flatten` is false, the parser writes every module to
+ * the output in its original form; see `parse --no-flatten`.
  */
 final case class ModuleIoOptions(
     source: InputSource,

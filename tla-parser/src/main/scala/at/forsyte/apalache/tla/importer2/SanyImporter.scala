@@ -11,7 +11,7 @@ import scala.io.Source
 
 /**
  * Parse a specification with SANY and translate its modules into the intermediate representation. The translated
- * modules mirror the text: They have EXTENDS and INSTANCE, all names are as in the specification, and `@` is just a
+ * modules mirror the text: they retain EXTENDS and INSTANCE, preserve all names as written, and treat `@` as just a
  * name.
  *
  * To obtain a single module that Apalache can check, pass the result through [[ModuleRewiring]] and
@@ -28,7 +28,8 @@ class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore) {
    * Load a specification from a file.
    *
    * @return
-   *   the name of the root module, and all modules by their names. Every module goes after the modules that it imports.
+   *   the name of the root module, and all modules by their names. Modules are ordered by dependency, with the root
+   *   module last.
    */
   def loadFromFile(file: File): (String, SeqMap[String, TlaModule]) =
     loader.loadFromFile(file)(translator.translate)
@@ -37,7 +38,8 @@ class SanyImporter(sourceStore: SourceStore, annotationStore: AnnotationStore) {
    * Load a specification from the text of its root module and the texts of the modules that it imports.
    *
    * @return
-   *   the name of the root module, and all modules by their names. Every module goes after the modules that it imports.
+   *   the name of the root module, and all modules by their names. Modules are ordered by dependency, with the root
+   *   module last.
    */
   def loadFromSource(source: Source, aux: Seq[Source] = Seq()): (String, SeqMap[String, TlaModule]) =
     loader.loadFromSource(source, aux)(translator.translate)

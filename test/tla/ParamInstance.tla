@@ -1,5 +1,5 @@
 ---- MODULE ParamInstance ----
-\* The operators of ParamInstanceAux depend on the parameter of P, even if they refer to each other.
+\* The operators of ParamInstanceAux depend on P's parameter, even when they refer to one another.
 EXTENDS Integers
 VARIABLES
   \* @type: Int;

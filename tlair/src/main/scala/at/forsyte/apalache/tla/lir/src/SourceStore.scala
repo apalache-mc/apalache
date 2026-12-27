@@ -39,7 +39,7 @@ class SourceStore extends TransformationListener with LazyLogging {
   private var trees: Seq[RegionTree] = Seq()
 
   /**
-   * A mapping from an expression id to a file index and a region index in this file.
+   * A mapping from an expression ID to a file index and a region index within that file.
    */
   private val idToRegion: mutable.Map[UID, (Int, Int)] = mutable.HashMap()
 

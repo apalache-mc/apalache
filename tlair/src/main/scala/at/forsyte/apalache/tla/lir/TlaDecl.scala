@@ -55,7 +55,7 @@ trait TlaModuleProperties {
 case class TlaConstDecl(name: String)(implicit typeTag: TypeTag) extends TlaDecl with Serializable {
 
   /**
-   * The number of parameters, if the constant is an operator, e.g., 2 for CONSTANT Op(_, _). Otherwise, 0.
+   * The number of parameters if the constant is an operator, e.g., 2 for CONSTANT Op(_, _), and 0 otherwise.
    */
   var arity: Int = 0
 
@@ -133,7 +133,7 @@ case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: Tl
  * <p>A THEOREM declaration, without the proof.</p>
  *
  * @param definedName
- *   optional theorem name, like T in `THEOREM T == Spec => []Inv`, or none, like in `THEOREM Spec => []Inv`
+ *   the optional theorem name: T in `THEOREM T == Spec => []Inv`, or absent in `THEOREM Spec => []Inv`
  * @param body
  *   theorem statement
  */

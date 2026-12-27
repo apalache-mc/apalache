@@ -8,25 +8,24 @@ import at.forsyte.apalache.tla.lir.values.TlaStr
  produces it, and `ModuleFlattener` inlines all other modules into the root module. The passes after the parser never see
  these declarations.
 
- In addition, the unflattened IR uses:
+ The unflattened IR also uses:
   - `TlaModule.extendsModules` and `TlaOperDecl.isLocal`,
   - the names of instantiated operators, such as NameEx("I!Op"), and `TlaModuleOper.select` for I(x)!Op,
   - NameEx("@") inside EXCEPT.
  */
 
 /**
- * An instance `I(p) == INSTANCE M WITH x <- e`, or `INSTANCE M WITH x <- e` without a name. For an instance inside
- * LET-IN, see [[LetInstance]].
+ * An instance `I(p) == INSTANCE M WITH x <- e` or an unnamed `INSTANCE M WITH x <- e`. For an instance inside LET-IN,
+ * see [[LetInstance]].
  *
  * @param definedName
- *   the instance name, like `I` in `I == INSTANCE M`, or none, like in `INSTANCE M`
+ *   the optional instance name: `I` in `I == INSTANCE M`, or absent in `INSTANCE M`
  * @param formalParams
  *   the instance parameters, like `p` in `I(p) == INSTANCE M`
  * @param moduleName
  *   the name of the instantiated module
  * @param substitutions
- *   the pairs of x and e for every constant and variable of M. This includes the pairs that TLA+ adds implicitly, e.g.,
- *   `x <- x`.
+ *   the pairs of x and e for each constant and variable in M, including implicit pairs added by TLA+, such as `x <- x`.
  * @param isLocal
  *   whether the instance is LOCAL
  */
@@ -54,11 +53,12 @@ case class TlaInnerModuleDecl(module: TlaModule)(implicit typeTag: TypeTag) exte
 
 /**
  * LET-IN contains only operator declarations. Hence, `LET I(p) == INSTANCE M WITH x <- e IN ...` is represented with
- * the operator `I(p) == INSTANCE("M", "x", e)`. This object converts it from and to [[TlaInstanceDecl]].
+ * the operator `I(p) == INSTANCE("M", "x", e)`. This object converts between this representation and
+ * [[TlaInstanceDecl]].
  *
- * TLA+ does not allow for instances without a name in LET-IN. In our IR, `LET INSTANCE M WITH x <- e IN f` is the
- * expression `f` of the module M, including its LOCAL operators. It stands for the name of a subexpression, e.g.,
- * I!A!2.
+ * TLA+ does not allow unnamed instances in LET-IN. In our IR, `LET INSTANCE M WITH x <- e IN f` represents the
+ * expression `f` from module M, including its LOCAL operators. This representation stands for the name of a
+ * subexpression, such as I!A!2.
  */
 object LetInstance {
   // no operator can have this name, as it is a reserved word

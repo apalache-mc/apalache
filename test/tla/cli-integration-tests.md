@@ -394,7 +394,7 @@ $ rm output.json
 
 ### parse --no-flatten keeps EXTENDS and INSTANCE
 
-Every module goes after the modules that it imports, so the root module is the last one.
+Modules are ordered by dependency, with imported modules preceding their importers and the root module last.
 
 ```sh
 $ apalache-mc parse --no-flatten --output=output.json y2k_instance.tla | sed 's/I@.*//'
@@ -3247,7 +3247,7 @@ $ apalache-mc check --length=2 --inv=Inv ExceptAt.tla | sed 's/I@.*//'
 EXITCODE: OK
 ```
 
-### check PrimedLet succeeds: the prime is not lost, when it is applied to an operator in LET
+### check PrimedLet succeeds: priming an operator in LET preserves the prime
 
 ```sh
 $ apalache-mc check --length=2 --inv=Inv PrimedLet.tla | sed 's/I@.*//'
@@ -3255,7 +3255,7 @@ $ apalache-mc check --length=2 --inv=Inv PrimedLet.tla | sed 's/I@.*//'
 EXITCODE: OK
 ```
 
-### check LetInstanceOrder succeeds: operators of an instance in LET are defined before use
+### check LetInstanceOrder succeeds: operators of an instance in LET are defined before they are used
 
 ```sh
 $ apalache-mc check --length=0 --inv=Inv LetInstanceOrder.tla | sed 's/I@.*//'
@@ -3279,8 +3279,8 @@ EXITCODE: OK
 ### check InstanceRedefinition succeeds: every module uses its own definition
 
 `InstanceRedefinition.tla` redefines two operators of the module that it instantiates.
-The operators `vars` and `group` of the instance have no names in the root module.
-Nevertheless, `UNCHANGED vars` and `UNCHANGED group` must assign to `x'` and `y'`.
+The instance's operators `vars` and `group` have no counterparts in the root module.
+Nevertheless, `UNCHANGED vars` and `UNCHANGED group` must still constrain `x'` and `y'`.
 
 ```sh
 $ apalache-mc check --length=2 --inv=Inv InstanceRedefinition.tla | sed 's/I@.*//'

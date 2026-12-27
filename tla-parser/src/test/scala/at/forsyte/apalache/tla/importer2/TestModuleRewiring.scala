@@ -64,7 +64,7 @@ class TestModuleRewiring extends AnyFunSuite with BeforeAndAfter {
     assert(modules("Bags").operDeclarations.filterNot(_.isLocal).map(_.name).toSet == expected)
   }
 
-  // the text of a community module that has more operators than the module by Apalache
+  // the text of a community module that has more operators than Apalache's module
   private val functions =
     """---- MODULE Functions ----
       |Range(f) == { f[x]: x \in DOMAIN f }
@@ -83,7 +83,7 @@ class TestModuleRewiring extends AnyFunSuite with BeforeAndAfter {
     assert(fileOf("Used").contains("Functions"))
     assert(fileOf("Helper").contains("Functions"))
     assert(findOperator(rewired, "Unused").isEmpty)
-    // Apalache has Restrict with another number of parameters, so it does not replace this one
+    // Apalache has Restrict with a different number of parameters, so it does not replace this one
     assert(rewired.operDeclarations.filterNot(_.isLocal).map(_.name).toSet == Set("Range", "Used"))
   }
 

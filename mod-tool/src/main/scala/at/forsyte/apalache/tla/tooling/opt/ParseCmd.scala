@@ -27,8 +27,9 @@ class ParseCmd
           configDefaults.output,
       ))
   var noFlatten: Boolean = opt[Boolean](name = "no-flatten", default = false,
-      description = "write all modules as they are, including EXTENDS and INSTANCE, instead of a single module,"
-        + " requires --output=<file>.json, default: false")
+      description =
+        "write every module in its original form, including EXTENDS and INSTANCE, instead of a single module;"
+          + " requires --output=<file>.json; default: false")
 
   override def toConfig: ConfigParseResult[ApalacheConfig] = {
     val base = super.toConfig

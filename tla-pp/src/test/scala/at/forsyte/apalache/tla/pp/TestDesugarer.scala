@@ -621,7 +621,7 @@ class TestDesugarer extends AnyFunSuite with BeforeAndAfterEach {
   }
 
   test("unfold UNCHANGED LET vars == <<x, y>> IN vars") {
-    // The importer produces this expression, when vars is a LOCAL operator of an instantiated module.
+    // The importer produces this expression when vars is a LOCAL operator of an instantiated module.
     val varsT = TupT1(IntT1, IntT1)
     val varsBody: TlaEx = tla.tuple(tla.name("x").as(IntT1), tla.name("y").as(IntT1)).as(varsT)
     val varsDecl = TlaOperDecl("vars", Nil, varsBody)(Typed(OperT1(Nil, varsT)))

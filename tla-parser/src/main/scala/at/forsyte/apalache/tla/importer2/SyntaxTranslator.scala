@@ -30,7 +30,8 @@ class SyntaxTranslator(exprTranslator: ExprTranslator) {
         }
 
       case "$Except" =>
-        // For instance, [f EXCEPT ![e1] = e2, ![e3][e4] = e5]. The indices are tuples, e.g., <<e1>> and <<e3, e4>>.
+        // For example, consider [f EXCEPT ![e1] = e2, ![e3][e4] = e5].
+        // The indices are tuples, e.g., <<e1>> and <<e3, e4>>.
         val pairs = node.getArgs.toSeq.tail.map(asPair)
         OperEx(TlaFunOper.except, translateExpr(node.getArgs.head) +: translatePairs(pairs): _*)
 
@@ -59,7 +60,8 @@ class SyntaxTranslator(exprTranslator: ExprTranslator) {
       case opcode => throw new SanyImporterException("Unsupported operator: " + opcode)
     }
 
-  // In contrast to TLA tools, we unfold quantified expressions, e.g., \E u \in V, x, y \in S, <<z, w>> \in R: P becomes:
+  // Unlike TLA tools, we unfold quantified expressions. For example,
+  // \E u \in V, x, y \in S, <<z, w>> \in R: P becomes:
   //   \E u \in V: \E x \in S: \E y \in S: \E <<z, w>> \in R: P
   private def translateQuantifier(op: TlaOper, node: OpApplNode): TlaEx = {
     val body = translateExpr(node.getArgs.head)

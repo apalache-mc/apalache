@@ -1,7 +1,7 @@
 package at.forsyte.apalache.tla.lir.oper
 
 /**
- * The operators that deal with INSTANCE. They appear only in the unflattened IR, see [[TlaInstanceDecl]].
+ * The operators that deal with INSTANCE. They appear only in the unflattened IR; see [[TlaInstanceDecl]].
  */
 abstract class TlaModuleOper extends TlaOper {
   override def interpretation: Interpretation.Value = Interpretation.Predefined
@@ -11,8 +11,8 @@ abstract class TlaModuleOper extends TlaOper {
 object TlaModuleOper {
 
   /**
-   * INSTANCE M WITH x <- e inside LET-IN. The arguments are the module name, followed by the pairs of a name and an
-   * expression: "M", "x", e.
+   * INSTANCE M WITH x <- e inside LET-IN. The arguments are the module name, followed by name-expression pairs: "M",
+   * "x", e.
    */
   object instance extends TlaModuleOper {
     override val name: String = "INSTANCE"

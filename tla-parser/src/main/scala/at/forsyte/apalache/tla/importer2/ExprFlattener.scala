@@ -14,9 +14,8 @@ import com.typesafe.scalalogging.LazyLogging
  *
  * Every expression is written in a [[Context]], which tells us what the names mean. For example, if the root module has
  * `I == INSTANCE M WITH x <- y + 1`, then `x` in the operators of `M` stands for the expression `y + 1` in the context
- * of the root module. The result of the translation belongs to a [[Scope]], which tells us how the operators are called
- * in the flat module. If an operator has no name there, e.g., a LOCAL operator of `M`, we define it with LET-IN where
- * it is used.
+ * of the root module. The translation uses a [[Scope]] to track the operator names available in the flat module. If an
+ * operator has no name there, e.g., a LOCAL operator of `M`, we define it with LET-IN where it is used.
  *
  * @param context
  *   what the names mean in the original expression
@@ -232,7 +231,7 @@ class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTrack
       }
   }
 
-  // Wrap a built-in operator, so it can be passed as an argument. For instance, `+` becomes:
+  // Wrap a built-in operator so it can be passed as an argument. For example, `+` becomes:
   // LET __PLUS_123(__p120, __p121) == __p120 + __p121 IN __PLUS_123
   private def wrapWithLetIn(op: TlaOper): TlaEx = {
     val nparams = op.arity match {
@@ -245,8 +244,8 @@ class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTrack
     LetInEx(NameEx(name), TlaOperDecl(name, params.map(OperParam(_, 0)), OperEx(op, params.map(NameEx(_)): _*)))
   }
 
-  // What `@` means in the last update of [f EXCEPT ![i] = e, ![j][k] = @ + 1]. The updates are applied one after another,
-  // so it is [f EXCEPT ![i] = e][j][k]. See p. 304 of Specifying Systems.
+  // What `@` means in the last update of [f EXCEPT ![i] = e, ![j][k] = @ + 1]. Updates are applied sequentially, so
+  // `@` denotes [f EXCEPT ![i] = e][j][k]. See p. 304 of Specifying Systems.
   private def previousValue(function: TlaEx, earlierUpdates: Seq[TlaEx], path: TlaEx): Meaning = {
     val earlierPaths = earlierUpdates.grouped(2).map(_.head)
     // the common case is a record: in [r EXCEPT !.a = e, !.b = @ + 1], the first update does not change r.b
@@ -292,7 +291,7 @@ object ExprFlattener {
     case ex => throw new SanyImporterException("Unexpected index expression in EXCEPT: " + ex)
   }
 
-  // Whether two paths in EXCEPT lead to different places for sure, as in ![i].a and ![j].b
+  // Whether two paths in EXCEPT always lead to different locations, as in ![i].a and ![j].b
   private def areDisjoint(left: TlaEx, right: TlaEx): Boolean = indicesOf(left).zip(indicesOf(right)).exists {
     case (ValEx(l), ValEx(r)) => l != r
     case _                    => false

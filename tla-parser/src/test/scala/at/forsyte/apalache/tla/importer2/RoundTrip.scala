@@ -22,13 +22,13 @@ object RoundTrip {
 
   /**
    * @param file
-   *   the file of the root module. The other modules of the user are in the same directory.
+   *   the root module's file. The user's other modules are in the same directory.
    * @return
-   *   the differences, if there are any. In this case, the directory with the printed modules is not deleted.
+   *   the differences, if any; the directory containing the printed modules is retained when differences are found.
    */
   def findDifferences(file: File): Seq[String] = {
-    // Do not print the modules of the standard library. The other modules are either in the same directory, or in the
-    // same file as the root module.
+    // Do not print standard-library modules. The remaining modules are either in the same directory or in the same
+    // file as the root module.
     val library = new ModuleResolver(Option(System.getenv("APALACHE_HOME")).map(_ + "/src/tla").toSeq)
     def isUserModule(name: String): Boolean =
       new File(file.getAbsoluteFile.getParentFile, name + ".tla")

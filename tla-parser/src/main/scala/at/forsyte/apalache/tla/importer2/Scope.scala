@@ -15,7 +15,7 @@ import at.forsyte.apalache.tla.lir.{OperParam, UID}
 case class Definition(name: String, operator: Operator, instanceParams: Seq[OperParam] = Seq())
 
 /**
- * The names that we can use at a certain place of the flat module.
+ * The names available at a particular point in the flat module.
  *
  * @param names
  *   all names that are in use, including the bound variables and the operator parameters
@@ -25,7 +25,8 @@ case class Definition(name: String, operator: Operator, instanceParams: Seq[Oper
 case class Scope(names: Set[String] = Set.empty, definitions: Map[(UID, List[UID]), Definition] = Map.empty) {
 
   /**
-   * Add new names. As TLA+ forbids shadowing only inside a module, replace the names that are in use with fresh ones.
+   * Add new names. When flattening modules, replace any names already in use with fresh ones, as TLA+ forbids shadowing
+   * within a module.
    */
   def addNames(newNames: Seq[String]): (Scope, Seq[String]) =
     newNames.foldLeft((this, Seq.empty[String])) { case ((scope, added), name) =>

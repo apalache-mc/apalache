@@ -48,7 +48,7 @@ class SymbolTable(val module: TlaModule, enclosing: Option[SymbolTable], topLeve
   lazy val extended: Seq[SymbolTable] = (directlyExtended.flatMap(_.extended) :+ this).distinct
 
   /**
-   * All symbols, except for those of the enclosing module. If a name is defined several times, the first one counts.
+   * All symbols except those of the enclosing module. If a name is defined multiple times, the first definition counts.
    */
   lazy val symbols: SeqMap[String, Symbol] = {
     val own = module.declarations.flatMap {
@@ -69,7 +69,7 @@ class SymbolTable(val module: TlaModule, enclosing: Option[SymbolTable], topLeve
   /** The symbols that are visible in the modules that extend or instantiate this module. */
   def exported: Seq[Symbol] = symbols.values.filterNot(_.isLocal).toSeq
 
-  /** The names of the constants and variables in this module and around it. INSTANCE can replace them. */
+  /** The names of the constants and variables in this module and its enclosing modules. INSTANCE can replace them. */
   lazy val replaceableNames: Set[String] =
     symbols.values.filter(isReplaceable).map(_.name).toSet ++ enclosing.map(_.replaceableNames).getOrElse(Set())
 

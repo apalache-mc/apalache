@@ -10,12 +10,12 @@ import scala.annotation.tailrec
 import scala.io.Source
 
 /**
- * Apalache has its own definitions for several standard modules and community modules, e.g., with type annotations, or
- * with folds instead of recursion. This class replaces the original definitions with the definitions by Apalache, if
- * they have the same name and the same number of parameters.
+ * Apalache provides its own definitions for several standard and community modules. Some include type annotations;
+ * others use folds instead of recursion. This class replaces an original definition with Apalache's version when the
+ * name and number of parameters match.
  *
- * The other definitions of these modules do not have type annotations, and the type checker may reject them. Hence, we
- * keep only those that the specification uses.
+ * The remaining definitions in these modules may lack type annotations, so the type checker may reject them. We
+ * therefore keep only those used by the specification.
  *
  * @author
  *   Igor Konnov
@@ -48,7 +48,7 @@ class ModuleRewiring(sourceStore: SourceStore, annotationStore: AnnotationStore)
     }
   }
 
-  // Load the modules by Apalache and the modules that they import, except for the known ones
+  // Load Apalache's modules and the modules they import, except for the known ones
   private def loadReplacements(names: Set[String], known: Set[String]): Map[String, TlaModule] = {
     val instances = names.map(name => s"${name}_ == INSTANCE $name\n").mkString
     val source = Source.fromString(s"---- MODULE Rewiring ----\n$instances====\n")

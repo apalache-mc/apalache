@@ -4,7 +4,7 @@ import at.forsyte.apalache.tla.lir.UntypedPredefs._
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.oper.TlaOper
 
-/** What a name stands for, see [[Context.find]]. */
+/** What a name stands for; see [[Context.find]]. */
 sealed trait Meaning
 
 /** A declaration, an operator parameter, or a bound variable that has the given name in the flat module. */
@@ -19,10 +19,10 @@ case object RecursiveFunction extends Meaning
 /** An expression that replaces the name, e.g., `e` in INSTANCE M WITH x <- e. It is written in the given context. */
 case class Closure(ex: TlaEx, context: Context) extends Meaning
 
-/** An operator, whose definition is written in the given context. */
+/** An operator whose definition is written in the given context. */
 case class Operator(decl: TlaOperDecl, context: Context) extends Meaning {
 
-  /** Two operators are the same, if we have reached the same definition via the same instances. */
+  /** Two operators are the same if they refer to the same definition through the same instances. */
   def id: (UID, List[UID]) = (decl.ID, context.instanceIds)
 }
 
@@ -33,7 +33,7 @@ case class Instance(decl: TlaInstanceDecl, context: Context) extends Meaning {
   def withArguments(args: Seq[Meaning]): Instance =
     copy(context = context.add(decl.formalParams.map(_.name).zip(args)))
 
-  /** The arguments of this instance and of the instances around it, the outermost ones go first. */
+  /** The arguments of this instance and its enclosing instances, ordered from outermost to innermost. */
   def arguments: Seq[Meaning] = context.instanceArguments ++ decl.formalParams.map(p => context.locals(p.name))
 
   /** The context inside the instantiated module. */
@@ -41,12 +41,12 @@ case class Instance(decl: TlaInstanceDecl, context: Context) extends Meaning {
 }
 
 /**
- * The context, in which an expression is written. It tells us what the names mean.
+ * The context in which an expression is written. It specifies what the names mean.
  *
  * @param module
  *   the module that contains the expression
  * @param instance
- *   the instance, through which we look at the module, if any
+ *   the instance through which we view the module, if present
  * @param locals
  *   the meaning of operator parameters, bound variables, `@`, and the names that are defined in LET-IN
  */
@@ -90,9 +90,9 @@ case class Context(module: SymbolTable, instance: Option[Instance] = None, local
   def instanceIds: List[UID] = instance.toList.flatMap(i => i.decl.ID :: i.context.instanceIds)
 
   /**
-   * Look at another module through the same instance. If the instance does not replace anything in this module, forget
-   * about the instance. For example, an operator of `Utils` is the same operator in all modules that have
-   * `INSTANCE Utils`, if `Utils` does not have constants and variables.
+   * Look at another module through the same instance. If the instance does not replace anything in this module, drop
+   * the instance context. For example, an operator of `Utils` denotes the same operator in every module that has
+   * `INSTANCE Utils` when `Utils` has no constants or variables.
    */
   def in(other: SymbolTable): Context = instance match {
     case Some(Instance(decl, outer)) if decl.formalParams.isEmpty && !decl.substitutions.exists { case (x, _) =>

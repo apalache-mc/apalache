@@ -27,8 +27,8 @@ The following classes are serializable:
     * Operator declarations `TlaOperDecl`
     * Assumption declarations `TlaAssumeDecl`
     * Theorem declarations `TlaTheoremDecl`
-    * Instance declarations `TlaInstanceDecl`, see [Unflattened modules](#unflattened)
-    * Inner modules `TlaInnerModuleDecl`, see [Unflattened modules](#unflattened)
+    * Instance declarations `TlaInstanceDecl` (see [Unflattened modules](#unflattened))
+    * Inner modules `TlaInnerModuleDecl` (see [Unflattened modules](#unflattened))
 
 1. TLA+ modules, see [TlaModule][]
 
@@ -135,16 +135,16 @@ Example:
 
 ### <a id="unflattened"></a> Unflattened modules
 
-Normally, Apalache translates a specification into a single module. The command `parse --no-flatten` writes all modules
-as they are. Every module goes after the modules that it imports, so the root module is the last one. In addition to the
-serializations above, this output contains:
+By default, Apalache translates a specification into a single module. The command `parse --no-flatten` preserves every
+module in its original form. Modules are ordered by dependency: imported modules precede the modules that import them,
+and the root module comes last. Besides the serializations above, this output contains:
 
-- The field `extends` of `TlaModule`, the list of the modules in `EXTENDS`. It is absent, if there are none.
-- The field `"isLocal": true` of `TlaOperDecl`, if the operator is `LOCAL`.
-- The declaration `TlaInnerModuleDecl` with the field `module`, which contains another `TlaModule`.
-- The declaration `TlaTheoremDecl` with the optional field `name`.
-- The declaration `TlaInstanceDecl`. The instance `I(p) == INSTANCE M WITH c <- e` is serialized as follows. The field
-  `name` is absent for `INSTANCE M`, and `substitutions` include the implicit ones, such as `x <- x`:
+- The `extends` field of `TlaModule`, which lists the modules in `EXTENDS` and is omitted when that list is empty.
+- The `"isLocal": true` field of `TlaOperDecl` for a `LOCAL` operator.
+- The `TlaInnerModuleDecl` declaration, whose `module` field contains another `TlaModule`.
+- The `TlaTheoremDecl` declaration, with an optional `name` field.
+- The `TlaInstanceDecl` declaration. The instance `I(p) == INSTANCE M WITH c <- e` is serialized as follows. The `name`
+  field is omitted for `INSTANCE M`, and the `substitutions` field includes implicit entries such as `x <- x`:
 
   ```
   {
@@ -168,7 +168,7 @@ All names are the same as in the specification. In particular:
   `"oper": "INSTANCE"` and the arguments `"M"`, `"c"`, and `e`.
 - `ASSUME A, NEW x \in S PROVE B` is `OperEx` with `"oper": "ASSUME_PROVE"` and the arguments `A`, `NEW x \in S`, and `B`.
   The declaration of `x` is `OperEx` with `"oper": "NEW"`. Its arguments are the kind `"CONSTANT"`, the name `x`, the
-  number of parameters, and the set `S`, if there is one.
+  number of parameters, and the set `S`, if present.
 
 ## 6. General serialization rules
 
@@ -176,7 +176,7 @@ The goal of the serialization is for the JSON structure to mimic the internal re
 Concretely, whenever a class declares a field `fld: T`, its serialization also contains a field named `fld`, containing the serialization of the field value.
 For example, if `TlaConstDecl` declares a `name: String` field, its JSON serialization will have a `name` field as well, containing the name string.
 
-If a constant is an operator, e.g., `CONSTANT Op(_, _)`, its serialization also has the field `arity` with the number of parameters.
+If a constant is an operator, e.g., `CONSTANT Op(_, _)`, its serialization also has an `arity` field giving the number of parameters.
 
 If a class field has the type `Traversable[T]`, for some `T`, the corresponding JSON entry is a list containing serializations of the individual arguments. For example, `OperEx` is variadic and declares `args: TlaEx*`, so its serialization has an `args` field containing a (possibly empty) list.
 

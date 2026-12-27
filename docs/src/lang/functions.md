@@ -496,7 +496,7 @@ the type is: `(a -> b, a, b, ..., a, b) => (a -> b)`.
 
  - Set the domain of `g` to `DOMAIN f`.
  - For every element `b \in DOMAIN f`, do:
-   - If `b = a_i` for some `i \in 1..n`, then set `g[b]` to `e_i`. If there are several such `i`, take the largest one.
+   - If `b = a_i` for some `i \in 1..n`, then set `g[b]` to `e_i`. If there are several such `i`, use the largest one.
    - If `b \notin { a_1, ..., a_n }`, then set `g[b]` to `f[b]`.
 
 _Importantly, `g` is a new function: the function `f` is not modified!_
@@ -534,7 +534,7 @@ In the above example, the element `f[1]` is replaced with `f[1] + 1`, whereas
 the element `f[2]` is replaced with `f[2] + 3`.
 This is also syntax sugar.
 
-The updates are applied one after another, so `@` includes the effect of the earlier updates. For example, the following
+The updates are applied sequentially, so `@` includes the effects of all earlier updates. For example, the following
 expression replaces `f[1]` with `f[1] + 4`:
 
 ```tla

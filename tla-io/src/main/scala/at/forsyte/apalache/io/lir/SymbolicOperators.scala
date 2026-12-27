@@ -1,9 +1,9 @@
 package at.forsyte.apalache.io.lir
 
 /**
- * The operators that users define with symbols instead of identifiers, e.g., `a ++ b == ...`. For every operator, we
- * have its precedence range from Table 6 of Specifying Systems, multiplied by 10. The names are as in SANY, which, for
- * instance, replaces `\cup` with `\union`.
+ * Operators that users define with symbols instead of identifiers, e.g., `a ++ b == ...`. Each operator has a
+ * precedence range from Table 6 of Specifying Systems, multiplied by 10. The names match SANY's; for example, SANY
+ * replaces `\cup` with `\union`.
  */
 object SymbolicOperators {
   type Precedence = (Int, Int)
@@ -33,7 +33,7 @@ object SymbolicOperators {
 
   val postfix: Map[String, Precedence] = table((150, 150) -> "^+ ^* ^#")
 
-  /** The infix operators, for which a + b + c is (a + b) + c. */
+  /** Infix operators for which `a + b + c` means `(a + b) + c`. */
   val leftAssociative: Set[String] = Set(
       "/\\",
       "\\/",

@@ -1,8 +1,8 @@
 ------------------------------ MODULE ExceptAt --------------------------------
-\* The meaning of `@` in EXCEPT, see p. 304 of Specifying Systems:
-\*  - Several updates are applied one after another, so `@` includes the effect of the earlier updates.
+\* For the meaning of `@` in EXCEPT, see p. 304 of Specifying Systems:
+\*  - Updates are applied sequentially, so `@` includes the effects of all earlier updates.
 \*  - `@` is an expression, so @' is the value of this expression in the next state.
-\* TLC does not support @', see https://github.com/tlaplus/tlaplus/issues/1521.
+\* TLC does not support @'; see https://github.com/tlaplus/tlaplus/issues/1521.
 EXTENDS Integers
 
 VARIABLES

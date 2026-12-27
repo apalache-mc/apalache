@@ -291,11 +291,11 @@ and the TLA+ Toolbox. By default, SANY is looking for modules (in this order) in
 4. The Java package `tla2sany.StandardModules` (usually provided by the `tla2tools.jar` that is included in the Java
    classpath).
 
-Apalache has its own definitions for the operators of `TLC`, `Sequences`, `Bags`, `BagsExt`, `Functions`,
-`FiniteSetsExt`, `SequencesExt`, and `Folds`, e.g., with type annotations. After parsing, it replaces the original
-definitions with its own ones, if they have the same name and the same number of parameters. You can find them in the
-files `__rewire_*.tla` in `$APALACHE_HOME/src/tla`. If your specification uses a community module from this list, but
-SANY does not find it, Apalache takes its own version of the module.
+Apalache provides its own definitions for operators from `TLC`, `Sequences`, `Bags`, `BagsExt`, `Functions`,
+`FiniteSetsExt`, `SequencesExt`, and `Folds`. Some of these definitions include type annotations. After parsing,
+Apalache replaces an original definition with its own version when the name and number of parameters match. These definitions are in the
+`__rewire_*.tla` files in `$APALACHE_HOME/src/tla`. If a specification uses a community module from this list that SANY
+cannot find, Apalache uses its own version of the module.
 
 __Note:__ To let TLA+ Toolbox and TLC know about the Apalache modules, include
 `$APALACHE_HOME/src/tla` in the lookup directories, as explained by Markus Kuppe for
@@ -382,16 +382,16 @@ $ apalache-mc parse --output=result.json <myspec>.tla
 
 will write the IR to the file `result.json`.
 
-To skip step 3, that is, to keep all modules as they are written, add `--no-flatten`:
+To skip step 3 and preserve the modules as written, add `--no-flatten`:
 
 ```bash
 $ apalache-mc parse --no-flatten --output=result.json <myspec>.tla
 ```
 
-The file `result.json` contains all modules of the specification, including the standard ones. Every module goes after
-the modules that it imports, so the root module is the last one. See [JSON serialization format][] for the
-representation of `EXTENDS`, `INSTANCE`, `LOCAL`, and inner modules. This output is meant for other tools. Apalache cannot
-check it.
+The file `result.json` contains all modules of the specification, including the standard ones. Modules are ordered by
+dependency, with imported modules preceding their importers and the root module last. See [JSON serialization format][]
+for the representation of `EXTENDS`, `INSTANCE`, `LOCAL`, and inner modules. Other tools can consume this output, but
+Apalache cannot check it.
 
 [alternative SMT encoding using arrays]: ../adr/011adr-smt-arrays.md
 [Enumeration of counterexamples]: ./principles/enumeration.md

@@ -14,8 +14,8 @@ import java.io.{PrintWriter, StringWriter}
 import scala.io.Source
 
 /**
- * The tests compare the text of a flat module with the expected one. The printer writes `I!Op` as `I_i_Op`, and it
- * always prints `/=` and other operators in the same way. The tests of the package `imp` give us many other cases, see
+ * The tests compare the text of a flat module with the expected text. The printer writes `I!Op` as `I_i_Op` and always
+ * prints `/=` and other operators consistently. The tests of the package `imp` provide many additional cases; see
  * [[TestFlattenedInstances]].
  */
 @RunWith(classOf[JUnitRunner])
@@ -537,7 +537,8 @@ class TestModuleFlattener extends FlatteningTestBase {
         |Inc(i) == i + 2
         |Test == <<LET vars_1 == <<x>> IN vars_1, LET Inc_1(i) == i + 1 IN Inc_1(x)>>""")
 
-    // Inc of M has an annotation, whereas vars of M does not, so it has the annotation of vars in the root module
+    // Inc in M has an annotation, but vars in M does not.
+    // The flattened vars therefore inherits the annotation of vars in the root module.
     flat.operDeclarations.last.body match {
       case OperEx(_, LetInEx(_, vars), LetInEx(_, inc)) =>
         assert(typeOf(vars).contains("Seq(Int)"))

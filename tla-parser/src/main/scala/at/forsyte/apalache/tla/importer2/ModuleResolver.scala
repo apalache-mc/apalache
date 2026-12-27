@@ -5,11 +5,11 @@ import util.FilenameToStream.TLAFile
 import util.SimpleFilenameToStream
 
 /**
- * Find a module by its name. If there is no such module, but Apalache has its own version of it, take this version. For
- * instance, `SequencesExt` belongs to the community modules, which users do not have to install.
+ * Find a module by its name. If no such module exists but Apalache provides its own version, use that version. For
+ * example, `SequencesExt` is a community module that users do not have to install.
  *
- * In contrast to [[at.forsyte.apalache.tla.imp.SanyNameToStream]], the original module goes first, as Apalache replaces
- * definitions after parsing, see [[ModuleRewiring]].
+ * Unlike [[at.forsyte.apalache.tla.imp.SanyNameToStream]], this resolver tries the original module first because
+ * Apalache replaces definitions after parsing; see [[ModuleRewiring]].
  *
  * @param libraryPaths
  *   the directories to search before the standard modules of tla2tools

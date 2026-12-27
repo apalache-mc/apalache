@@ -4,7 +4,7 @@ import tla2sany.semantic._
 import tla2sany.st.{SyntaxTreeConstants, TreeNode}
 
 /**
- * Access to the data that SANY has, but does not expose in the interface of its semantic nodes.
+ * Access to data that SANY has but does not expose through its semantic-node interface.
  */
 object SanyInternals {
 
@@ -19,9 +19,9 @@ object SanyInternals {
     node.getTreeNode.heirs()(1).heirs().toSeq.drop(1).map(_.getImage).filter(_ != ",")
 
   /**
-   * SANY joins the arguments of instances with the arguments of an operator. That is, `I(x)!J!Op(y)` is an application
-   * of the operator `I!J!Op` to `x` and `y`. This method finds the instances and the number of their arguments in the
-   * syntax tree, that is, `(I, 1), (J, 0)` for our example.
+   * SANY combines the arguments of instances with the arguments of an operator. That is, `I(x)!J!Op(y)` is an
+   * application of the operator `I!J!Op` to `x` and `y`. This method finds the instances and their argument counts in
+   * the syntax tree; for the example, it returns `(I, 1), (J, 0)`.
    */
   def instances(node: OpApplNode): Seq[(String, Int)] = {
     val callee = node.getTreeNode match {

@@ -1,6 +1,6 @@
 ------------------------- MODULE LetInstanceOrder -------------------------
 \* The operators of an instance in LET-IN must be defined before they are used.
-\* SANY gives us these operators in the order of a hash table.
+\* SANY returns these operators in hash-table order.
 EXTENDS Integers
 
 VARIABLE

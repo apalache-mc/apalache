@@ -1,1 +1,1 @@
-Fix `@` in `EXCEPT` with several updates of the same index, e.g., `[f EXCEPT ![1] = @ + 1, ![1] = @ + 1]`: `@` includes the effect of the earlier updates now
+Fix the handling of `@` in `EXCEPT` for multiple updates to the same index, e.g., `[f EXCEPT ![1] = @ + 1, ![1] = @ + 1]`: `@` now includes the effects of earlier updates

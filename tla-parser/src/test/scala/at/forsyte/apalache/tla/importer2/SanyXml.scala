@@ -7,9 +7,9 @@ import tla2sany.xml.SymbolContext
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Compare modules by their meaning, as SANY sees it. We use the XML exporter of SANY, which resolves all names. Its
- * output is independent of our IR. Hence, the comparison finds a mistake even if we make it both in the importer and in
- * the printer.
+ * Compare modules by their meaning, as SANY sees it. We use SANY's XML exporter, which resolves all names. Its output
+ * is independent of our IR. Therefore, the comparison detects an error even when the importer and printer make the same
+ * mistake.
  *
  * We ignore locations, comments, and proofs. The following expressions are different in SANY but equal in our IR, so we
  * convert the left ones to the right ones:
@@ -22,7 +22,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 object SanyXml {
 
-  /** The normalized module as an indented text, which is convenient for finding differences. */
+  /** The normalized module as indented text, making differences easier to find. */
   def apply(module: ModuleNode): Seq[String] = {
     val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
     val context = new SymbolContext()
@@ -33,7 +33,7 @@ object SanyXml {
     val lines = new SanyXml(name, entries.toMap).lines(entries.collectFirst {
       case (_, e) if e.getTagName == "ModuleNode" && textOf(e, "uniquename") == name => e
     }.get)
-    // the exporter does not go into inner modules
+    // the exporter does not descend into inner modules
     lines ++ module.getInnerModules.toSeq.flatMap(apply)
   }
 

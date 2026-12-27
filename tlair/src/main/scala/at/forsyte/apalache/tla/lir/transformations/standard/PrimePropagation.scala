@@ -8,7 +8,7 @@ import at.forsyte.apalache.tla.lir.{LetInEx, NameEx, OperEx, TlaEx, TlaOperDecl,
  * A reference implementation of an expression transformer. It expands the prime operator, that is, when it meets an
  * expression e', it propagates primes inside e.
  *
- * If e refers to an operator that is defined in LET-IN around e', we add a primed copy of this operator. For instance,
+ * If e refers to an operator defined in LET-IN around e', we add a primed copy of this operator. For example,
  * `LET a == x + 1 IN a' > a` becomes `LET a == x + 1 __primed_a == x' + 1 IN __primed_a > a`.
  *
  * @param stateVars
@@ -20,8 +20,8 @@ class PrimePropagation(tracker: TransformationTracker, stateVars: Set[String]) e
   private val deepCopy = DeepCopy(tracker)
 
   /**
-   * Propagate primes in the expression to the state variables. All names that are different from state variables and
-   * LET-IN operators should subsume prime.
+   * Propagate primes in the expression to the state variables. Names other than state variables and LET-IN operators
+   * absorb the prime.
    *
    * @param expr
    *   an expression to propagate primes
@@ -43,7 +43,7 @@ class PrimePropagation(tracker: TransformationTracker, stateVars: Set[String]) e
     case ex @ LetInEx(body, defs @ _*) =>
       val inner = operators ++ defs.map(_.name)
       val newBody = propagate(inner)(body)
-      // A definition may refer to the definitions before it. Go backwards to find the primed copies that we need.
+      // A definition may refer to the definitions before it. Work backwards to find the primed copies that we need.
       val (newDefs, _) = defs.foldRight((List.empty[TlaOperDecl], UsedNames(newBody))) { case (d, (rest, used)) =>
         val original = tracker.trackOperDecl { _ => d.copy(body = propagate(inner)(d.body)) }(d)
         val primed = Option.when(used.contains(primedName(d.name))) {
@@ -60,7 +60,7 @@ class PrimePropagation(tracker: TransformationTracker, stateVars: Set[String]) e
     case e => e
   }
 
-  // Propagate primes in an expression that is primed. The given LET-IN operators are defined outside of this expression.
+  // Propagate primes in an expression that is primed. The given LET-IN operators are defined outside this expression.
   private def addPrime(operators: Set[String]): TlaExTransformation = tracker.trackEx {
     case OperEx(TlaActionOper.prime, e) =>
       addPrime(operators)(e)

@@ -43,7 +43,7 @@ class TestRoundTrip extends AnyFunSuite {
     }
   }
 
-  // The declarations as the printer writes them, up to spaces and line breaks
+  // The declarations as printed, ignoring spaces and line breaks
   private val declarations: Seq[(String, Seq[String])] = Seq(
       "declarations" -> Seq(
           "CONSTANT N",

@@ -15,7 +15,7 @@ import scala.collection.immutable.SeqMap
 import scala.io.Source
 import scala.util.{Failure, Success, Try}
 
-// The SANY parser is not thread safe. This singleton object is used to create a
+// The SANY parser is not thread-safe. This singleton object is used to create a
 // mutex around its execution.
 //
 // We use the `synchronized` method of `AnyRef` to manage our mutex. See
@@ -23,9 +23,9 @@ import scala.util.{Failure, Success, Try}
 //  - https://twitter.github.io/scala_school/concurrency.html#danger
 //  - https://www.scala-lang.org/api/current/scala/AnyRef.html#synchronized[T0](x$1:=%3ET0):T0
 //
-// For more context on the SANY concurrency issues see https://github.com/apalache-mc/apalache/issues/1963
+// For more context on SANY's concurrency issues, see https://github.com/apalache-mc/apalache/issues/1963
 //
-// All invocation of SANY should go through a synchronized method in this object.
+// All invocations of SANY should go through a synchronized method in this object.
 object SANYSyncWrapper {
 
   /** Serialize setup and execution that touches SANY's process-global state. */
@@ -78,7 +78,7 @@ object SANYSyncWrapper {
 
 /**
  * Run SANY and translate the modules that it has parsed. This class deals with files, library paths, and SANY errors.
- * The translation is up to the importers.
+ * Translation is delegated to the importers.
  *
  * @param newResolver
  *   given the directories to search, create a resolver that finds a file by the module name
@@ -96,8 +96,8 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
    * @param translate
    *   the translation of a module, which is called for the root module and for the modules that it imports
    * @return
-   *   the pair (the root module name, the translated modules by their names). Every module goes after the modules that
-   *   it imports, so the root module is the last one.
+   *   the pair (the root module name, the translated modules by their names). Modules are ordered by dependency, with
+   *   imported modules preceding their importers and the root module last.
    */
   def loadFromFile[T](file: File)(translate: ModuleNode => T): (String, SeqMap[String, T]) = {
     if (Files.size(file.toPath) == 0) {
@@ -108,7 +108,7 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
     // can temporarily restrict that process-global value without racing a file-based parse.
     SANYSyncWrapper.withLock {
       // create a string buffer to write SANY's error messages
-      // use.toString() to retrieve the error messages
+      // use `toString()` to retrieve the error messages
       val errBuf = new StringWriter()
 
       // Construct library lookup path:
@@ -142,7 +142,7 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
       }
       val libraryPaths = parentDirPath ++ standardLibraryPath
 
-      // Set a unique tmpdir to avoid race-condition in SANY
+      // Set a unique tmpdir to avoid a race condition in SANY
       // TODO: RM once https://github.com/tlaplus/tlaplus/issues/688 is fixed
       System.setProperty("java.io.tmpdir", sanyTempDir().toString())
 
@@ -164,7 +164,7 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
 
   /**
    * Load a TLA+ specification from a text source, possibly including auxiliary modules needed for imports. This method
-   * creates temporary files and saves the sources contents into it, in order to call SANY.
+   * writes the sources to temporary files before calling SANY.
    *
    * @param source
    *   the text source for the root module
@@ -173,14 +173,15 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
    * @param translate
    *   the translation of a module, which is called for the root module and for the modules that it imports
    * @return
-   *   the pair (the root module name, the translated modules by their names). Every module goes after the modules that
-   *   it imports, so the root module is the last one.
+   *   the pair (the root module name, the translated modules by their names). Modules are ordered by dependency, with
+   *   imported modules preceding their importers and the root module last.
    */
   def loadFromSource[T](source: Source, aux: Seq[Source])(translate: ModuleNode => T): (String, SeqMap[String, T]) = {
     val tempDir = sanyTempDir()
     val nameAndModule = for {
       (rootName, rootFile) <- saveTlaFile(tempDir, source)
-      // Save the aux modules to files, and get just the module names, if errors are hit, the first one will turn into a `Try`
+      // Save the auxiliary modules to files and get just their module names.
+      // If an error occurs, the first one is captured in a `Try`.
       savedModuleNames <- Try(aux.map(saveTlaFile(tempDir, _).map(_._1).get))
       _ <- ensureModuleNamesAreUnique(rootName +: savedModuleNames)
       // SimpleFilenameToStream searches ToolIO.userDir before the supplied library paths. Point it at the directory
@@ -190,7 +191,7 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
       })
     } yield result
     tempDir.delete()
-    // Raise any errors previously captures in the `Try`
+    // Raise any errors previously captured in the `Try`
     nameAndModule.get
   }
 
@@ -233,7 +234,7 @@ class SanyLoader(newResolver: Seq[String] => FilenameToStream) extends LazyLoggi
     for {
       moduleName <- moduleNameOfSource(source)
       tempFile = new File(dir, moduleName + ".tla")
-      // write the contents to a tempFileorary file
+      // write the contents to a temporary file
       pw = new PrintWriter(Files.newBufferedWriter(tempFile.toPath, StandardCharsets.UTF_8))
       _ <- {
         // Stash the try result so we can close the pw before bailing if anything goes wrong

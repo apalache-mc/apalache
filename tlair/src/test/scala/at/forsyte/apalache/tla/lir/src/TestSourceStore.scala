@@ -37,7 +37,7 @@ class TestSourceStore extends AnyFunSuite {
     val set2: TlaEx = tla.enumSet(set)
     val loc1 = SourceLocation("tada", SourceRegion(100, 200, 300, 400))
     val loc2 = SourceLocation("root", SourceRegion(1, 2, 3, 4))
-    // the order, in which the store sees the files, should not matter
+    // the order in which the store sees the files should not matter
     store.addRec(tla.int(2), loc2)
     store.addRec(int1, loc1)
     store.addRec(set2, loc2)

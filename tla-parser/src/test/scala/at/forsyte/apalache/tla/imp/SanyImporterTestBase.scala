@@ -18,7 +18,7 @@ trait SanyImporterTestBase extends AnyFunSuite with BeforeAndAfter with should.M
     sanyImporter = newImporter(sourceStore, annotationStore)
   }
 
-  // the tests of the package importer2 run the same tests with another importer
+  // the importer2 tests run the same tests with a different importer
   protected def newImporter(sourceStore: SourceStore, annotationStore: AnnotationStore): SanyImporter =
     new SanyImporter(sourceStore, annotationStore)
 

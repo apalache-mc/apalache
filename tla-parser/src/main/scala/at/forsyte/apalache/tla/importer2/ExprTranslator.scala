@@ -10,15 +10,15 @@ import at.forsyte.apalache.tla.lir.values.{TlaDecimal, TlaInt, TlaStr}
 import tla2sany.semantic._
 
 /**
- * Translate TLA+ expressions, operator definitions, and instances. The translation keeps all names as they are written
- * in the specification. It does not look into other modules.
+ * Translate TLA+ expressions, operator definitions, and instances. The translation preserves all names as written in
+ * the specification. It does not inspect other modules.
  *
  * @param sourceStore
  *   the storage for source locations
  * @param annotationExtractor
  *   the extractor of type annotations
  * @param moduleToFile
- *   the file names (without the extension) of the modules that are not called like their files
+ *   the file names (without extensions) that differ from the corresponding module names
  *
  * @author
  *   Igor Konnov
@@ -35,7 +35,7 @@ class ExprTranslator(
         ValEx(TlaInt(Option(num.bigVal()).map(BigInt(_)).getOrElse(BigInt(num.`val`()))))
 
       case str: StringNode =>
-        // internalize the string, so several occurences of the same string are kept as the same object
+        // internalize the string, so several occurrences of the same string are kept as the same object
         ValEx(TlaStr(str.getRep.toString.intern()))
 
       case dec: DecimalNode =>
@@ -92,7 +92,7 @@ class ExprTranslator(
    * @param node
    *   an instance
    * @param context
-   *   the context, in which SANY has declared the instance
+   *   the context in which SANY declared the instance
    */
   def translateInstance(node: InstanceNode, context: Context): TlaInstanceDecl = {
     val name = Option(node.getName)
@@ -140,7 +140,7 @@ class ExprTranslator(
 
   private def translateApplication(node: OpApplNode): TlaEx = {
     val name = node.getOperator.getName.toString
-    // SANY knows that S!Len is the library operator Len, if we have S == INSTANCE Sequences. We keep the name.
+    // When S == INSTANCE Sequences, SANY knows that S!Len is the library operator Len. We keep the name.
     val isPlainName = !name.contains("!")
     node.getOperator match {
       case Builtins.Value(value) if isPlainName =>
@@ -160,12 +160,12 @@ class ExprTranslator(
 
       case op =>
         val (callee, args) = splitArguments(node, name)
-        // constants, variables, and parameters are just names, whereas operators are applied to no arguments
+        // constants, variables, and parameters are just names, whereas operators are applied even without arguments
         if (args.isEmpty && !op.isInstanceOf[OpDefNode]) callee else OperEx(TlaOper.apply, callee +: args: _*)
     }
   }
 
-  // Separate the arguments of instances from the arguments of the operator, e.g., I(x)!Op(y) into I(x)!Op and y
+  // Separate the instance arguments from the operator arguments; for example, split I(x)!Op(y) into I(x)!Op and y
   private def splitArguments(node: OpApplNode, name: String): (TlaEx, Seq[TlaEx]) = {
     val args = node.getArgs.toSeq.map(translate)
     val instances = SanyInternals.instances(node)

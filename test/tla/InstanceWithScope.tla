@@ -1,6 +1,6 @@
 ---- MODULE InstanceWithScope ----
-\* The module InstanceWithScopeU also defines G. The operators in `INSTANCE ... WITH ...`
-\* must be looked up in the module that contains this INSTANCE.
+\* The module InstanceWithScopeU also defines G. Names in this `INSTANCE ... WITH ...`
+\* must be resolved in the module that contains it.
 EXTENDS Integers
 VARIABLE
   \* @type: Int;

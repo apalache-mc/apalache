@@ -1,1 +1,1 @@
-Resolve names in the same way as SANY does. This fixes `INSTANCE ... WITH` that refers to operators of the instantiating module, instances with parameters, operators of the same name in several modules, `UNCHANGED vars` for a `LOCAL vars`, and names of subexpressions such as `A!2`.
+Resolve names as SANY does. This fixes `INSTANCE ... WITH` expressions that refer to operators of the instantiating module, parameterized instances, operators with the same name in several modules, `UNCHANGED vars` when `vars` is a `LOCAL` operator, and names of subexpressions such as `A!2`.

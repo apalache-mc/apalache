@@ -90,7 +90,7 @@ class SanyParserPassImpl @Inject() (
   }
 
   private def loadFromTlaSource(source: InputSource): PassResult = {
-    // the annotation store of the passes should have only the annotations of the flat module
+    // the passes' annotation store should contain only the flat module's annotations
     val annotations = createAnnotationStore()
     val (rootName, modules) = loadModules(source, annotations)
     val rewired = new ModuleRewiring(sourceStore, annotations).rewire(rootName, modules)

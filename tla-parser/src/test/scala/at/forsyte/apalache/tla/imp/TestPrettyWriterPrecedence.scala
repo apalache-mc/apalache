@@ -72,7 +72,7 @@ class TestPrettyWriterPrecedence extends SanyImporterTestBase {
 
       val original = call(lambda, seed)
       // In TLA+, LET Lambda3(p, q) == p IN Lambda3 is not an expression. Hence, the printer moves the definition of Lambda3
-      // in front of the operator call. It must not move any surrounding operands into this LET.
+      // before the operator call. It must not move any surrounding operands into this LET.
       val expected = letIn(call(name("Lambda3"), seed), lambdaDecl)
       val contexts: Seq[(String, TlaEx => TlaEx)] = Seq(
           ("top level", ex => ex),

@@ -1,6 +1,6 @@
 ---- MODULE InstanceRedefinition ----
-\* This module and InstanceRedefinitionAux both define vars and AddOne. SANY issues a warning
-\* and lets every module use its own definition.
+\* This module and InstanceRedefinitionAux both define vars and AddOne. SANY issues a warning,
+\* and each module uses its own definition.
 EXTENDS Integers
 VARIABLES
   \* @type: Int;

@@ -7,8 +7,8 @@ import at.forsyte.apalache.tla.lir.values._
 import tla2sany.semantic.{ASTConstants, OpDefNode}
 
 /**
- * The values and operators that are built in the IR. Some of them are built in TLA+, e.g., `TRUE` and `=`, whereas the
- * other ones are defined in the standard modules, e.g., `Int` and `Append`.
+ * The values and operators built into the IR. Some are TLA+ built-ins, e.g., `TRUE` and `=`, whereas others are defined
+ * in the standard modules, e.g., `Int` and `Append`.
  */
 object Builtins {
   private val builtinValues: Map[String, TlaValue] = Map(
@@ -18,14 +18,14 @@ object Builtins {
       "STRING" -> TlaStrSet,
   )
 
-  /** Match an operator, no matter whether it comes from EXTENDS or INSTANCE. */
+  /** Match an operator regardless of whether it comes from EXTENDS or INSTANCE. */
   object Operator {
     def unapply(node: OpDefNode): Option[TlaOper] =
       if (node.getKind == ASTConstants.BuiltInKind) findOperator(node.getName.toString)
       else findOperator(moduleOf(node), node.getSource.getName.toString)
   }
 
-  /** Match a value, no matter whether it comes from EXTENDS or INSTANCE. */
+  /** Match a value regardless of whether it comes from EXTENDS or INSTANCE. */
   object Value {
     def unapply(node: OpDefNode): Option[TlaValue] =
       if (node.getKind == ASTConstants.BuiltInKind) builtinValues.get(node.getName.toString)
@@ -35,11 +35,11 @@ object Builtins {
   /** Find an operator that does not belong to any module, e.g., `=`. */
   def findOperator(name: String): Option[TlaOper] = OpApplTranslator.simpleOpcodeToTlaOper.get(name)
 
-  /** Find an operator by the name of the module that defines it, and by its name in this module. */
+  /** Find an operator by the name of its defining module and its own name. */
   def findOperator(module: String, name: String): Option[TlaOper] =
     StandardLibrary.libraryOperators.get((module, name)).orElse(StandardLibrary.globalOperators.get(name))
 
-  /** Find a value by the name of the module that defines it, and by its name in this module. */
+  /** Find a value by the name of its defining module and its own name. */
   def findValue(module: String, name: String): Option[TlaValue] = StandardLibrary.libraryValues.get((module, name))
 
   // the module that originally defines the operator

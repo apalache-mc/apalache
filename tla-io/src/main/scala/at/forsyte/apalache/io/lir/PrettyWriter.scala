@@ -21,10 +21,9 @@ import scala.collection.immutable.HashMap
  * TLA+ expressions, e.g., UTFPrinter. </p>
  *
  * @param unflattened
- *   whether the modules are not flattened yet, see [[TlaInstanceDecl]]. In this case, all names are valid in TLA+, and
- *   we print them as they are, e.g., I!Op. We also keep the lists that have only one conjunction or disjunction. By
- *   default, a module is flat, so I!Op is the name of an operator in this module. Since we cannot define an operator of
- *   this name in TLA+, we print it as I_i_Op.
+ *   whether to print unflattened modules; see [[TlaInstanceDecl]]. In this case, we print all names as written, e.g.,
+ *   I!Op, and preserve singleton conjunction and disjunction lists. By default, modules are flattened, so I!Op is the
+ *   name of an operator in the module. Because TLA+ cannot define an operator with this name, we print it as I_i_Op.
  *
  * @author
  *   Igor Konnov
@@ -542,9 +541,8 @@ class PrettyWriter(
   }
 
   /**
-   * In TLA+, LET Op(x) == e IN Op cannot be an argument, as it is an operator, not an expression. This is a helper
-   * function to extract the declarations so they can be printed before the operator application that would use them as
-   * arguments.
+   * In TLA+, LET Op(x) == e IN Op cannot be an argument because it denotes an operator, not an expression. This helper
+   * extracts the declarations so they can be printed before the operator application.
    */
   def extractDecls(exprs: Seq[TlaEx]): (List[Doc], Seq[TlaEx]) = {
     val (decls, newArgs) = exprs.map {
@@ -574,8 +572,8 @@ class PrettyWriter(
   }
 
   /**
-   * Print the declarations of a module or LET-IN. In contrast to `declToDoc`, print RECURSIVE before the first use of
-   * the operator. This use may precede the definition of the operator, if several operators call one another.
+   * Print the declarations of a module or LET-IN. In contrast to `declToDoc`, print RECURSIVE before the operator's
+   * first use. The first use may precede the definition when several operators call one another.
    */
   private def declsToDocs(decls: Seq[TlaDecl]): List[Doc] = {
     def uses(decl: TlaDecl, name: String): Boolean = decl match {
@@ -699,7 +697,7 @@ class PrettyWriter(
   // Print the arguments of an operator: (x, y).
   private def argsToDoc(args: Seq[TlaEx], nameResolver: String => String): Doc = args match {
     case Seq() => emptyDoc
-    // In contrast to `F( + )`, the text `F(+)` contains the operator `(+)`
+    // Unlike `F( + )`, `F(+)` contains the operator `(+)`
     case Seq(NameEx(name)) if SymbolicOperators.contains(name) => parens(space <> name <> space)
     case _ => parens(ssep(args.map(exToDoc((0, 0), _, nameResolver)).toList, "," <> softline))
   }
@@ -725,8 +723,8 @@ class PrettyWriter(
     case _ => nest(separator <> exToDoc((0, 0), ex, nameResolver))
   }
 
-  // Print a list of conjunctions or disjunctions. TLA+ recognizes a list by the alignment of its bullets. As the layout
-  // library does not tell us the current column reliably, a list always starts on a new line.
+  // Print a list of conjunctions or disjunctions. TLA+ recognizes a list by the alignment of its bullets. Since the
+  // layout library does not reliably report the current column, a list always starts on a new line.
   private def listToDoc(op: TlaOper, args: Seq[TlaEx], nameResolver: String => String): Doc = {
     val items = args.map { arg =>
       val argDoc = arg match {
@@ -751,11 +749,11 @@ class PrettyWriter(
     }
   }
 
-  // A line break that is always there, in contrast to `line`, which `group` turns into a space, if there is enough space
-  // on the line. The trick is that this space is longer than any line.
+  // A line break that is always present, unlike `line`, which `group` turns into a space when there is enough room.
+  // This uses a string of spaces wider than any line.
   private val hardline: Doc = line(" " * (layout.textWidth + 1))
 
-  // The precedence of a parent that puts expressions like LET-IN and IF-THEN-ELSE in parentheses, but not the other ones.
+  // The precedence of a parent that parenthesizes expressions such as LET-IN and IF-THEN-ELSE, but not other expressions.
   private val undelimitedInParens: (Int, Int) = (1, 1)
 
   // Match the application of a binary operator that is written between its arguments: a + b.
@@ -776,7 +774,8 @@ class PrettyWriter(
     // An expression has to be wrapped with parentheses if:
     //  1. The expression precedence is not entirely to the right of its parent's precedence, and
     //  2. The parent's precedence is not (0, 0). That is, (0, 0) consumes (0, 0).
-    //  3. The expression does not have the highest precedence, as A(x), f[x], or {x} do. They have clear boundaries.
+    //  3. The expression does not have the highest precedence. Expressions such as A(x), f[x], and {x} have the
+    //     highest precedence and clear boundaries, so they need no parentheses.
     if (!(exprPrecedence._1 > parentPrecedence._2) && parentPrecedence != (0, 0) && exprPrecedence._1 < 160) {
       // the expression precedence is not entirely to the right of its parent's precedence
       parens(doc)
@@ -887,7 +886,7 @@ object PrettyWriter {
     buf.toString()
   }
 
-  // the words that cannot be used as identifiers, see Section 15.1.1 of Specifying Systems
+  // Reserved words that cannot be used as identifiers (Section 15.1.1 of Specifying Systems)
   private val reservedWords: Set[String] =
     ("ACTION ASSUME ASSUMPTION AXIOM BY CASE CHOOSE CONSTANT CONSTANTS COROLLARY DEF DEFINE DEFS DOMAIN " +
       "ELSE ENABLED EXCEPT EXTENDS HAVE HIDE IF IN INSTANCE LAMBDA LEMMA LET LOCAL MODULE NEW OBVIOUS " +

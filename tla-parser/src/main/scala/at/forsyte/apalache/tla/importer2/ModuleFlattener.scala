@@ -9,16 +9,16 @@ import at.forsyte.apalache.tla.lir.transformations.impl.TrackerWithListeners
 
 /**
  * Translate a specification that consists of several modules into a single module. The flat module has the declarations
- * of all extended modules, and the operators of all instances, e.g., `I!Op`. It does not have INSTANCE, LOCAL, inner
- * modules, and theorems. In addition, this class replaces `@` with the expression that it stands for.
+ * of all extended modules and the operators of all instances, e.g., `I!Op`. It contains no INSTANCE, LOCAL, inner
+ * modules, or theorems. This class also replaces `@` with the expression that it denotes.
  *
  * @param sourceStore
  *   the source locations of the original and flat modules
  * @param originalAnnotations
  *   the annotations of the original modules
  * @param flatAnnotations
- *   the storage for the annotations of the flat module. It is separate, as the type checker reads all annotations that
- *   it finds there.
+ *   the storage for the annotations of the flat module. This store is separate because the type checker reads every
+ *   annotation it finds there.
  *
  * @author
  *   Igor Konnov
@@ -56,8 +56,8 @@ class ModuleFlattener(
     TlaModule(rootName, constants ++ variables ++ operators ++ assumptions)
   }
 
-  // When a module defines vars and has INSTANCE M, where M defines vars too, the module uses its own definition, and M uses
-  // the other one. The first one is often there only to annotate vars of M with a type.
+  // When a module defines vars and has INSTANCE M, where M also defines vars, the module uses its own definition and M
+  // uses the other one. The former is often present only to annotate the vars of M with a type.
   private def findRedefinitions(root: SymbolTable): Map[UID, TlaDecl] = {
     val pairs = for {
       module <- root.extended

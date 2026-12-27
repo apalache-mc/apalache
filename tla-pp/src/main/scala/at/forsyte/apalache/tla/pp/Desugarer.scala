@@ -202,7 +202,8 @@ class Desugarer(
     case OperEx(TlaOper.apply, NameEx(name)) if operDefs.contains(name) =>
       flattenTuplesInUnchanged(operDefs(name))
 
-    // The same for an operator that has no name in the root module, e.g., LOCAL vars == <<x, y>> of an instantiated module.
+    // Do the same for an operator that has no name in the root module, e.g., LOCAL vars == <<x, y>> in an
+    // instantiated module.
     // The importer translates UNCHANGED vars to UNCHANGED (LET vars == <<x, y>> IN vars).
     case LetInEx(OperEx(TlaOper.apply, NameEx(name)), TlaOperDecl(declaredName, Nil, body)) if name == declaredName =>
       flattenTuplesInUnchanged(body)
