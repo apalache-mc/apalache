@@ -16,7 +16,8 @@ import java.io.PrintWriter
 class PrettyWriterWithAnnotations(
     annotationStore: AnnotationStore,
     writer: PrintWriter,
-    layout: TextLayout = TextLayout())
+    layout: TextLayout = TextLayout(),
+    unflattened: Boolean = false)
     extends TlaWriter {
 
   private object annotator extends TlaDeclAnnotator {
@@ -38,7 +39,7 @@ class PrettyWriterWithAnnotations(
     }
   }
 
-  private val prettyWriter: PrettyWriter = new PrettyWriter(writer, layout, annotator)
+  private val prettyWriter: PrettyWriter = new PrettyWriter(writer, layout, annotator, unflattened)
 
   /**
    * Write a module, including all declarations

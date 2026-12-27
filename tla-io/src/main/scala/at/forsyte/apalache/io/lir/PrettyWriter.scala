@@ -20,13 +20,20 @@ import scala.collection.immutable.HashMap
  * <p>TODO: Parameterize PrettyWriter by a Printer that would give us access to different graphical representations of
  * TLA+ expressions, e.g., UTFPrinter. </p>
  *
+ * @param unflattened
+ *   whether the modules are not flattened yet, see [[TlaInstanceDecl]]. In this case, all names are valid in TLA+, and
+ *   we print them as they are, e.g., I!Op. We also keep the lists that have only one conjunction or disjunction. By
+ *   default, a module is flat, so I!Op is the name of an operator in this module. Since we cannot define an operator of
+ *   this name in TLA+, we print it as I_i_Op.
+ *
  * @author
  *   Igor Konnov
  */
 class PrettyWriter(
     writer: PrintWriter,
     layout: TextLayout = new TextLayout,
-    declAnnotator: TlaDeclAnnotator = new TlaDeclAnnotator)
+    declAnnotator: TlaDeclAnnotator = new TlaDeclAnnotator,
+    unflattened: Boolean = false)
     extends PrettyPrinter with TlaWriter {
   override val defaultIndent: Int = layout.indent
 
@@ -112,7 +119,7 @@ class PrettyWriter(
 
   def modToDoc(mod: TlaModule, extensionModuleNames: List[String] = List.empty): Doc = {
     moduleNameDoc(mod.name) <>
-      moduleExtendsDoc(extensionModuleNames) <>
+      moduleExtendsDoc(mod.extendsModules.toList ++ extensionModuleNames) <>
       lsep(declsToDocs(mod.declarations) :+ moduleTerminalDoc, line)
   }
 
@@ -193,7 +200,7 @@ class PrettyWriter(
         // an empty conjunction or disjunction
         text(if (op == TlaBoolOper.and) "TRUE" else "FALSE")
 
-      case OperEx(TlaBoolOper.and | TlaBoolOper.or, arg) =>
+      case OperEx(TlaBoolOper.and | TlaBoolOper.or, arg) if !unflattened =>
         exToDoc(parentPrecedence, arg, nameResolver)
 
       case OperEx(op @ (TlaBoolOper.and | TlaBoolOper.or), args @ _*) =>
@@ -459,9 +466,34 @@ class PrettyWriter(
         wrapWithParen(parentPrecedence, op.precedence, doc)
 
       case OperEx(op @ TlaOper.apply, operEx, args @ _*) =>
-        // apply an operator by its definition, e.g., (LAMBDA x: x)(y)
-        val operDoc = parens(exToDoc((0, 0), operEx, nameResolver))
+        val operDoc = operEx match {
+          case OperEx(TlaModuleOper.select, _*) => exToDoc((0, 0), operEx, nameResolver)
+          // apply an operator by its definition, e.g., (LAMBDA x: x)(y)
+          case _ => parens(exToDoc((0, 0), operEx, nameResolver))
+        }
         wrapWithParen(parentPrecedence, op.precedence, group(operDoc <> argsToDoc(args, nameResolver)))
+
+      // the operator of an instance, e.g., I(x)!Op
+      case OperEx(op @ TlaModuleOper.select, instance, args @ _*) =>
+        val instanceDoc = exToDoc((0, 0), instance, nameResolver) <> argsToDoc(args.init, nameResolver)
+        wrapWithParen(parentPrecedence, op.precedence, instanceDoc <> "!" <> exToDoc((0, 0), args.last, nameResolver))
+
+      case OperEx(TlaTheoremOper.assumeProve, args @ _*) =>
+        val assumptions = args.init.map(exToDoc((0, 0), _, nameResolver)).toList
+        group("ASSUME" <> nest(line <> ssep(assumptions, "," <> line)) <> line <>
+          "PROVE" <> indented(args.last, nameResolver))
+
+      // NEW x \in S in the assumptions of a theorem
+      case OperEx(
+              TlaTheoremOper.declare,
+              ValEx(TlaStr(kind)),
+              NameEx(name),
+              ValEx(TlaInt(arity)),
+              optionalSet @ _*,
+          ) =>
+        val kindDoc = if (kind == "CONSTANT") emptyDoc else text(kind) <> space
+        val setDoc = optionalSet.map(set => space <> "\\in" <> space <> exToDoc((0, 0), set, nameResolver))
+        "NEW" <> space <> kindDoc <> toDoc(OperParam(name, arity.toInt)) <> hcat(setDoc)
 
       case OperEx(op, args @ _*) =>
         val (decls, newArgs) = extractDecls(args)
@@ -580,8 +612,8 @@ class PrettyWriter(
     }
 
     decl match {
-      case TlaConstDecl(name) =>
-        declareName("CONSTANT", parseableName(name))
+      case decl @ TlaConstDecl(name) =>
+        declareName("CONSTANT", toDoc(OperParam(name, decl.arity)))
 
       case TlaVarDecl(name) =>
         declareName("VARIABLE", parseableName(name))
@@ -593,7 +625,7 @@ class PrettyWriter(
         fact("THEOREM", definedName, body)
 
       // a declaration of a recursive function
-      case TlaOperDecl(name, List(), OperEx(TlaFunOper.recFunDef, body, keysAndValues @ _*)) =>
+      case decl @ TlaOperDecl(name, List(), OperEx(TlaFunOper.recFunDef, body, keysAndValues @ _*)) =>
         val (ks, vs) = keysAndValues.zipWithIndex.partition(_._2 % 2 == 0)
         val (keys, values) = (ks.map(_._1), vs.map(_._1))
         // format each key-value pair (k, v) into k \in v
@@ -616,14 +648,40 @@ class PrettyWriter(
         val binding = brackets(binders)
         // f[x \in S] == e
         val doc =
-          parseableName(name) <> binding <> space <> "==" <> indented(body, nameResolver)
+          localToDoc(decl.isLocal) <> parseableName(name) <> binding <> space <> "==" <> indented(body, nameResolver)
         recFunName = REC_FUN_UNDEFINED
         withComment(group(doc))
 
-      case TlaOperDecl(name, params, body) =>
-        withComment(group(signatureToDoc(name, params.map(toDoc)) <> space <> "==" <> indented(body, nameResolver)))
+      case LetInstance(instance) if unflattened =>
+        definitionToDoc(instance, nameResolver)
+
+      case decl @ TlaOperDecl(name, params, body) =>
+        val signature = localToDoc(decl.isLocal) <> signatureToDoc(name, params.map(toDoc))
+        withComment(group(signature <> space <> "==" <> indented(body, nameResolver)))
+
+      case TlaInstanceDecl(definedName, params, moduleName, substitutions, isLocal) =>
+        val nameDoc = definedName.map(signatureToDoc(_, params.map(toDoc)) <> space <> "==" <> space)
+        // omit x <- x, as it is implicit in TLA+
+        val explicit = substitutions.filter {
+          case (name, NameEx(other))                        => name != other
+          case (name, OperEx(TlaOper.apply, NameEx(other))) => name != other
+          case _                                            => true
+        }
+        val substDocs = explicit.map { case (name, ex) =>
+          name <> space <> "<-" <> space <> exToDoc((0, 0), ex, nameResolver)
+        }
+        val withDoc =
+          if (substDocs.isEmpty) emptyDoc
+          else space <> "WITH" <> nest(line <> ssep(substDocs.toList, "," <> line))
+        group(
+            localToDoc(isLocal) <> hcat(nameDoc.toList) <> "INSTANCE" <> space <> parseableName(moduleName) <> withDoc)
+
+      case TlaInnerModuleDecl(module) =>
+        modToDoc(module)
     }
   }
+
+  private def localToDoc(isLocal: Boolean): Doc = if (isLocal) "LOCAL" <> space else emptyDoc
 
   // Print A, A(x, y), x ++ y, etc.
   private def signatureToDoc(name: String, params: List[Doc]): Doc = params match {
@@ -634,7 +692,7 @@ class PrettyWriter(
     case _ => parseableName(name) <> parens(ssep(params, "," <> softline))
   }
 
-  // Print a parameter such as x, Op(_, _), _ ++ _.
+  // Print a parameter or a constant such as x, Op(_, _), _ ++ _.
   private def toDoc(param: OperParam): Doc =
     group(signatureToDoc(param.name, List.fill(param.arity)("_")))
 
@@ -661,8 +719,10 @@ class PrettyWriter(
 
   // Print an expression with additional indentation, separated from the previous text
   private def indented(ex: TlaEx, nameResolver: String => String, separator: Doc = line): Doc = ex match {
-    case BulletedList(_) => exToDoc((0, 0), ex, nameResolver)
-    case _               => nest(separator <> exToDoc((0, 0), ex, nameResolver))
+    case BulletedList(_)                                                     => exToDoc((0, 0), ex, nameResolver)
+    case OperEx(op @ (TlaBoolOper.and | TlaBoolOper.or), arg) if unflattened =>
+      nest(line <> listToDoc(op, Seq(arg), nameResolver))
+    case _ => nest(separator <> exToDoc((0, 0), ex, nameResolver))
   }
 
   // Print a list of conjunctions or disjunctions. TLA+ recognizes a list by the alignment of its bullets. As the layout
@@ -775,7 +835,7 @@ class PrettyWriter(
   }
 
   private def parseableName(name: String): String = {
-    if (SymbolicOperators.contains(name)) {
+    if (unflattened || SymbolicOperators.contains(name)) {
       name
     } else {
       // An operator name may contain '!' if it comes from an instance. Replace '!' with "_i_".
