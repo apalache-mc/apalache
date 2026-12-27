@@ -2,7 +2,7 @@ package at.forsyte.apalache.tla.lir.src
 
 import at.forsyte.apalache.tla.lir.storage.SourceMap
 import at.forsyte.apalache.tla.lir.transformations.TransformationListener
-import at.forsyte.apalache.tla.lir.{OperEx, TlaDecl, TlaEx, UID}
+import at.forsyte.apalache.tla.lir.{LetInEx, OperEx, TlaDecl, TlaEx, UID}
 import com.google.inject.Singleton
 import com.typesafe.scalalogging.LazyLogging
 
@@ -39,9 +39,9 @@ class SourceStore extends TransformationListener with LazyLogging {
   private var trees: Seq[RegionTree] = Seq()
 
   /**
-   * A sequence of mappings from an expression id to a region index, one per filename.
+   * A mapping from an expression id to a file index and a region index in this file.
    */
-  private var idToRegion: Seq[mutable.Map[UID, Int]] = Seq()
+  private val idToRegion: mutable.Map[UID, (Int, Int)] = mutable.HashMap()
 
   /**
    * Propagate the source data from the original expression to its replacement
@@ -85,8 +85,7 @@ class SourceStore extends TransformationListener with LazyLogging {
    *   a source location
    */
   def add(id: UID, location: SourceLocation): Unit = {
-    val (filenameIndex, regionIndex) = addRegion(location)
-    idToRegion(filenameIndex).update(id, regionIndex)
+    idToRegion.update(id, addRegion(location))
   }
 
   /**
@@ -100,15 +99,19 @@ class SourceStore extends TransformationListener with LazyLogging {
    *   a source location
    */
   def addRec(rootEx: TlaEx, location: SourceLocation): TlaEx = {
-    val (filenameIndex, regionIndex) = addRegion(location)
-    val map = idToRegion(filenameIndex)
+    val region = addRegion(location)
     def add(ex: TlaEx): Unit = {
-      val exId = ex.ID
-      if (!map.contains(exId)) {
-        map += exId -> regionIndex
+      if (!idToRegion.contains(ex.ID)) {
+        idToRegion += ex.ID -> region
         ex match {
-          case OperEx(_, args @ _*) => args.foreach(add)
-          case _                    => ()
+          case OperEx(_, args @ _*)      => args.foreach(add)
+          case LetInEx(body, decls @ _*) =>
+            decls.foreach { d =>
+              idToRegion.getOrElseUpdate(d.ID, region)
+              add(d.body)
+            }
+            add(body)
+          case _ => ()
         }
       } // else: this subexpression has been labelled with the region already, skip
     }
@@ -123,15 +126,8 @@ class SourceStore extends TransformationListener with LazyLogging {
   }
 
   def find(id: UID): Option[SourceLocation] = {
-    idToRegion.zipWithIndex.find(_._1.contains(id)) match {
-      case Some((map, filenameIndex)) =>
-        // we are using many sequence iterations, but the sequences are quite small
-        val regionIndex = map(id)
-        val tree = trees(filenameIndex)
-        val region = tree.apply(regionIndex)
-        Some(SourceLocation(indexToFilename(filenameIndex), region))
-
-      case None => None
+    idToRegion.get(id).map { case (filenameIndex, regionIndex) =>
+      SourceLocation(indexToFilename(filenameIndex), trees(filenameIndex)(regionIndex))
     }
   }
 
@@ -165,16 +161,9 @@ class SourceStore extends TransformationListener with LazyLogging {
         filenameToIndex += (filename -> newIndex)
         indexToFilename += (newIndex -> filename)
         trees :+= new RegionTree()
-        idToRegion :+= mutable.HashMap()
         newIndex
     }
   }
 
-  def makeSourceMap: SourceMap = {
-    val keys = idToRegion.map(_.keySet).foldLeft(Set.empty[UID]) { _ ++ _ }
-    val pairs = keys.map { k =>
-      k -> find(k).get
-    }
-    pairs.toMap
-  }
+  def makeSourceMap: SourceMap = idToRegion.keys.map(id => id -> find(id).get).toMap
 }
