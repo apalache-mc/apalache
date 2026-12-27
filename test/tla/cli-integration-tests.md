@@ -228,6 +228,17 @@ Cleanup
 $ rm blank.tla
 ```
 
+### parse MutualRecursionInLet fails: mutual recursion is not supported
+
+```sh
+$ apalache-mc parse MutualRecursionInLet.tla | sed 's/E@.*//'
+...
+Parsing error: Found a cyclic dependency among operators: Even, Odd
+...
+EXITCODE: ERROR (255)
+$ rm dependencies.dot
+```
+
 ### parse Empty succeeds
 
 ```sh
@@ -479,13 +490,14 @@ $ apalache-mc typecheck Bug3274.tla | sed 's/I@.*//'
 EXITCODE: OK
 ```
 
-### parse FormulaRefs fails
+### check FormulaRefs succeeds: names of subexpressions
 
 ```sh
-$ apalache-mc parse FormulaRefs.tla | sed 's/I@.*//'
+$ apalache-mc check --length=1 --inv=Inv FormulaRefs.tla | sed 's/I@.*//'
 ...
-EXITCODE: ERROR (255)
+The outcome is: NoError
 ...
+EXITCODE: OK
 ```
 
 ### test TestGen finds an example
@@ -658,12 +670,19 @@ The outcome is: NoError
 EXITCODE: OK
 ```
 
-### check Bug593 fails correctly: regression for issue 593 (array-encoding)
+### check Bug593 succeeds: regression for issue 593 (array-encoding)
+
+This specification has always been well-formed, and TLC accepts it. The variable
+`record` in `Bug593.tla` and the `LET` definition `record` in `Bug593Aux.tla` are
+in different scopes. This test used to expect an error, as the importer did not
+support such specifications.
 
 ```sh
-$ apalache-mc check Bug593.tla | sed 's/I@.*//'
+$ apalache-mc check --inv=Inv Bug593.tla | sed 's/I@.*//'
 ...
-EXITCODE: ERROR (255)
+The outcome is: NoError
+...
+EXITCODE: OK
 ```
 
 ### check Bug3491 preserves tuple binders in function domains
@@ -3172,12 +3191,77 @@ $ apalache-mc check --length=0 --inv=Inv LetInstance3517.tla
 EXITCODE: OK
 ```
 
+### check ExceptAt succeeds: @ includes the earlier updates and can be primed
+
+See https://github.com/tlaplus/tlaplus/issues/1521 for the primed `@`.
+
+```sh
+$ apalache-mc check --length=2 --inv=Inv ExceptAt.tla | sed 's/I@.*//'
+...
+EXITCODE: OK
+```
+
 ### check PrimedLet succeeds: the prime is not lost, when it is applied to an operator in LET
 
 ```sh
 $ apalache-mc check --length=2 --inv=Inv PrimedLet.tla | sed 's/I@.*//'
 ...
 EXITCODE: OK
+```
+
+### check LetInstanceOrder succeeds: operators of an instance in LET are defined before use
+
+```sh
+$ apalache-mc check --length=0 --inv=Inv LetInstanceOrder.tla | sed 's/I@.*//'
+...
+The outcome is: NoError
+...
+EXITCODE: OK
+```
+
+### check InstanceWithScope succeeds: WITH expressions refer to the operators of the instantiating module
+
+`InstanceWithScope.tla` and `InstanceWithScopeU.tla` define different operators `G`
+and use them in the `WITH` clauses of nested instances.
+
+```sh
+$ apalache-mc check --length=0 --inv=Inv InstanceWithScope.tla
+...
+EXITCODE: OK
+```
+
+### check InstanceRedefinition succeeds: every module uses its own definition
+
+`InstanceRedefinition.tla` redefines two operators of the module that it instantiates.
+The operators `vars` and `group` of the instance have no names in the root module.
+Nevertheless, `UNCHANGED vars` and `UNCHANGED group` must assign to `x'` and `y'`.
+
+```sh
+$ apalache-mc check --length=2 --inv=Inv InstanceRedefinition.tla | sed 's/I@.*//'
+...
+The outcome is: NoError
+...
+EXITCODE: OK
+```
+
+### check ParamInstance succeeds in two steps: an instance with a parameter
+
+```sh
+$ apalache-mc check --length=2 --inv=Inv ParamInstance.tla | sed 's/I@.*//'
+...
+The outcome is: NoError
+...
+EXITCODE: OK
+```
+
+### check ParamInstance fails in three steps: an instance with a parameter
+
+```sh
+$ apalache-mc check --length=3 --inv=Inv ParamInstance.tla | sed 's/[IE]@.*//'
+...
+The outcome is: Error
+...
+EXITCODE: ERROR (12)
 ```
 
 ### check Bug3493 succeeds: choosing from a set of records (array-encoding)

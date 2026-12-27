@@ -1,0 +1,1 @@
+Parse the original standard and community modules, and replace only those definitions that Apalache has its own versions of. Before, Apalache replaced whole modules, so the other definitions were missing.

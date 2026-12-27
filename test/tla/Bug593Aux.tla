@@ -5,6 +5,6 @@ EXTENDS Integers
 Dummy ==
     LET \* @type: { type: Str };
     record == [type |-> "T"] IN
-    "X"
+    record.type
 
 ===============================================================================

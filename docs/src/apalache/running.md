@@ -291,6 +291,12 @@ and the TLA+ Toolbox. By default, SANY is looking for modules (in this order) in
 4. The Java package `tla2sany.StandardModules` (usually provided by the `tla2tools.jar` that is included in the Java
    classpath).
 
+Apalache has its own definitions for the operators of `TLC`, `Sequences`, `Bags`, `BagsExt`, `Functions`,
+`FiniteSetsExt`, `SequencesExt`, and `Folds`, e.g., with type annotations. After parsing, it replaces the original
+definitions with its own ones, if they have the same name and the same number of parameters. You can find them in the
+files `__rewire_*.tla` in `$APALACHE_HOME/src/tla`. If your specification uses a community module from this list, but
+SANY does not find it, Apalache takes its own version of the module.
+
 __Note:__ To let TLA+ Toolbox and TLC know about the Apalache modules, include
 `$APALACHE_HOME/src/tla` in the lookup directories, as explained by Markus Kuppe for
 the [TLA+ Community Modules](https://github.com/tlaplus/CommunityModules).
@@ -361,7 +367,10 @@ In this case, Apalache performs the following steps:
    into [Apalache IR](https://github.com/apalache-mc/apalache/blob/master/tlair/src/main/scala/at/forsyte/apalache/tla/lir/package.scala)
    .
 
-3. If the `--write-intermediate` flag is given, it pretty-prints the IR into
+3. It replaces the definitions of several standard modules with its own definitions (see [Module lookup](#lookup)),
+   and translates all modules into a single module without `EXTENDS` and `INSTANCE`.
+
+4. If the `--write-intermediate` flag is given, it pretty-prints the IR into
    the output directory (see [Detailed output](#detailed)).
 
 You can also write output to a specified location by using the `--output` flag.

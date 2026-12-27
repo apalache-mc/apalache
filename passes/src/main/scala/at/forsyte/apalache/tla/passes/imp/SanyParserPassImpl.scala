@@ -10,7 +10,8 @@ import at.forsyte.apalache.io.json.DefaultTagJsonReader
 import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
 import at.forsyte.apalache.io.lir.TlaWriterFactory
 import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
-import at.forsyte.apalache.tla.imp.{utils, SanyException, SanyImporter, SanyImporterException}
+import at.forsyte.apalache.tla.imp.{utils, SanyException, SanyImporterException}
+import at.forsyte.apalache.tla.importer2.{ModuleFlattener, ModuleRewiring, SanyImporter}
 import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir.storage.ChangeListener
 import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
@@ -18,7 +19,7 @@ import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaModule}
 import com.google.inject.Inject
 import com.typesafe.scalalogging.LazyLogging
 
-import java.io.File
+import scala.collection.immutable.SeqMap
 import scala.io.Source
 import scala.util.{Failure, Success, Try}
 
@@ -75,23 +76,23 @@ class SanyParserPassImpl @Inject() (
     }
   }
 
-  private def loadFromTlaFile(file: File): PassResult = {
-    val (rootName, modules) =
-      new SanyImporter(sourceStore, annotationStore)
-        .loadFromFile(file)
-    Right(modules(rootName))
+  // load all modules of a TLA+ specification and return them together with the name of the root module
+  private def loadModules(source: InputSource, annotations: AnnotationStore): (String, SeqMap[String, TlaModule]) = {
+    val importer = new SanyImporter(sourceStore, annotations)
+    source match {
+      case InputSource.StringSource(content, aux, _) =>
+        importer.loadFromSource(Source.fromString(content), aux.map(Source.fromString))
+      case InputSource.FileSource(path, _) =>
+        importer.loadFromFile(path.toFile)
+    }
   }
 
-  private def loadFromTlaString(content: String, aux: Seq[String]): PassResult = {
-    val (rootName, modules) =
-      new SanyImporter(sourceStore, annotationStore)
-        .loadFromSource(Source.fromString(content), aux.map(Source.fromString))
-    Right(modules(rootName))
-  }
-
-  private val loadFromTlaSource: InputSource => PassResult = {
-    case value: InputSource.StringSource => loadFromTlaString(value.content, value.aux)
-    case InputSource.FileSource(path, _) => loadFromTlaFile(path.toFile)
+  private def loadFromTlaSource(source: InputSource): PassResult = {
+    // the annotation store of the passes should have only the annotations of the flat module
+    val annotations = createAnnotationStore()
+    val (rootName, modules) = loadModules(source, annotations)
+    val rewired = new ModuleRewiring(sourceStore, annotations).rewire(rootName, modules)
+    Right(new ModuleFlattener(sourceStore, annotations, annotationStore).flatten(rootName, rewired))
   }
 
   private def saveLoadedModule(module: TlaModule): Either[PassFailure, Unit] = {
@@ -110,16 +111,6 @@ class SanyParserPassImpl @Inject() (
     Right(())
   }
 
-  protected def sortDeclarations(module: TlaModule): PassResult = {
-    try {
-      Right(DeclarationSorter.instance(module))
-    } catch {
-      case e: CyclicDependencyError =>
-        // re-throw the error for the nice error message
-        throw new SanyImporterException(e.getMessage)
-    }
-  }
-
   override def dependencies = Set()
 
   override def transformations = Set()
@@ -129,6 +120,7 @@ class SanyParserPassImpl @Inject() (
       parseSource(moduleIoOptions.source)
     } catch {
       case err: SanyException         => reportErr(err.getMessage)
+      case err: CyclicDependencyError => reportErr(err.getMessage)
       case err: AnnotationParserError => reportErr(s"Syntax error in annotation: ${err.getMessage()}")
     }
   }
@@ -146,7 +138,7 @@ class SanyParserPassImpl @Inject() (
         case (Json | Qnt) => loadFromJsonSource(src)
         case Tla          => loadFromTlaSource(src)
       }
-      sortedModule <- sortDeclarations(rootModule)
+      sortedModule = DeclarationSorter.instance(rootModule)
       _ <- saveLoadedModule(sortedModule)
     } yield sortedModule
 
