@@ -9,6 +9,8 @@ import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
 
 import com.typesafe.scalalogging.LazyLogging
 
+import scala.annotation.tailrec
+
 /**
  * Translate expressions of unflattened modules into expressions of the flat module.
  *
@@ -159,9 +161,21 @@ class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTrack
         val (next, newDecls) = flattener.defineLetInstance(instance)
         (next, flattened ++ newDecls)
     }
-    val flatDecls = last.flattenLetOperators(operators.zip(names)) ++ instantiated
-    val sorted = DeclarationSorter.instance(TlaModule("LET", flatDecls)).operDeclarations
-    if (sorted.isEmpty) last.flatten(body) else LetInEx(last.flatten(body), sorted: _*)
+    val flatOperators = last.flattenLetOperators(operators.zip(names))
+    val flatBody = last.flatten(body)
+    val sorted = DeclarationSorter.instance(TlaModule("LET", removeUnused(flatBody, flatOperators, instantiated)))
+    if (sorted.declarations.isEmpty) flatBody else LetInEx(flatBody, sorted.operDeclarations: _*)
+  }
+
+  // An instance has all operators of its module. Keep only those that are used, directly or indirectly.
+  @tailrec
+  private def removeUnused(
+      body: TlaEx,
+      used: Seq[TlaOperDecl],
+      instantiated: Seq[TlaOperDecl]): Seq[TlaOperDecl] = {
+    val names = UsedNames(body) ++ used.flatMap(UsedNames(_))
+    val (newlyUsed, others) = instantiated.partition(d => names(d.name))
+    if (newlyUsed.isEmpty) used else removeUnused(body, used ++ newlyUsed, others)
   }
 
   private def flattenLetOperators(operators: Seq[(TlaOperDecl, String)]): Seq[TlaOperDecl] =

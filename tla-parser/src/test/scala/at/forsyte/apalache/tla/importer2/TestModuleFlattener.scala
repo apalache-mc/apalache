@@ -340,7 +340,7 @@ class TestModuleFlattener extends FlatteningTestBase {
         """---- MODULE Root ----
           |VARIABLE x
           |I == INSTANCE M WITH S <- x
-          |Test == \A y \in {1}: LET J == INSTANCE M WITH S <- {y} IN I!A /\ J!A
+          |Test == \A y \in {1}: LET J == INSTANCE M WITH S <- {y} IN <<I!A, J!A, J!B({2}), J!C({2})>>
           |====""",
     )("""VARIABLE x
         |I_i_A == \E x_1 \in x: x_1 = x
@@ -351,7 +351,7 @@ class TestModuleFlattener extends FlatteningTestBase {
         |    LET J_i_A == \E x_1 \in {y}: x_1 = {y}
         |        J_i_B(T) == \A x_1 \in T: {y} = x_1
         |        J_i_C(T) == LET x_1 == CHOOSE y_1 \in T: TRUE IN <<x_1, {y}>>
-        |    IN I_i_A /\ J_i_A""")
+        |    IN <<I_i_A, J_i_A, J_i_B({2}), J_i_C({2})>>""")
   }
 
   // ------- INSTANCE with parameters -------
@@ -497,6 +497,22 @@ class TestModuleFlattener extends FlatteningTestBase {
         |J_i_Outer == LET Z_i_Small == x Z_i_Big == Z_i_Small IN Z_i_Big
         |Small == x = 100
         |Large == J_i_Outer""")
+  }
+
+  test("LET contains only the operators of an instance that are used") {
+    assertFlat(
+        """---- MODULE M ----
+          |CONSTANT N
+          |A == N
+          |B == <<A, 2>>
+          |C == <<B, 3>>
+          |====""",
+        """---- MODULE Root ----
+          |Test == LET I == INSTANCE M WITH N <- 1 IN I!B
+          |Unused == LET I == INSTANCE M WITH N <- 1 Op == I!A IN 2
+          |====""",
+    )("""Test == LET I_i_A == 1 I_i_B == <<I_i_A, 2>> IN I_i_B
+        |Unused == LET I_i_A == 1 Op == I_i_A IN 2""")
   }
 
   test("the operators of a LET instance are defined before they are used") {
