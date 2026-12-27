@@ -1,6 +1,5 @@
 ------------------------------ MODULE FormulaRefs -----------------------------
-\* A test for the subformula syntax e.g., A!2.
-\* Apalache should show a parse error.
+\* A test for the names of subexpressions, e.g., A!2.
 EXTENDS Integers
 
 VARIABLES
@@ -15,22 +14,26 @@ B(y) ==
     /\ y > 3
     /\ y > 2
 
+I(N) == INSTANCE FormulaRefsAux
+
+J == INSTANCE FormulaRefsAux WITH N <- x + 3
+
 Init ==
     x = 2
 
 Next ==
     x' = x
 
-Inv1 ==
-    A!1
-
-Inv2 ==
-    A!2
-
-Inv4 ==
-    B(x)!1
-
-Inv5 ==
-    B(x)!2
+Inv ==
+    /\ ~A!1
+    /\ ~A!2
+    /\ A!1!<< = 2
+    /\ B(3)!2
+    /\ ~B(x)!2
+    /\ J!Pair!1 = 6
+    /\ J!Pair!2 = "seven"
+    /\ J!Add(1)!1 = 6
+    /\ I(4)!Pair!1 = 5
+    /\ I(4)!Add(1)!1 = 5
 
 ===============================================================================
