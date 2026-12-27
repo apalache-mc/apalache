@@ -5,7 +5,8 @@ import at.forsyte.apalache.tla.lir.convenience._
 import at.forsyte.apalache.tla.lir.convenience.tla._
 import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
 import at.forsyte.apalache.tla.lir.{
-  BoolT1, FunT1, IntT1, OperParam, OperT1, RecRowT1, RecT1, RowT1, SeqT1, SetT1, StrT1, TlaEx, TlaType1, TupT1,
+  BoolT1, FunT1, IntT1, LetInEx, OperParam, OperT1, RecRowT1, RecT1, RowT1, SeqT1, SetT1, StrT1, TlaEx, TlaOperDecl,
+  TlaType1, TupT1, Typed,
 }
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
@@ -616,6 +617,22 @@ class TestDesugarer extends AnyFunSuite with BeforeAndAfterEach {
             asgnPrime("z", BoolT1),
         )
         .as(BoolT1)
+    assert(expected.eqTyped(output))
+  }
+
+  test("unfold UNCHANGED LET vars == <<x, y>> IN vars") {
+    // The importer produces this expression, when vars is a LOCAL operator of an instantiated module.
+    val varsT = TupT1(IntT1, IntT1)
+    val varsBody: TlaEx = tla.tuple(tla.name("x").as(IntT1), tla.name("y").as(IntT1)).as(varsT)
+    val varsDecl = TlaOperDecl("vars", Nil, varsBody)(Typed(OperT1(Nil, varsT)))
+    val varsRef: TlaEx = tla.appOp(tla.name("vars").as(OperT1(Nil, varsT))).as(varsT)
+    val output = desugarer.transform(tla.unchanged(LetInEx(varsRef, varsDecl)(Typed(varsT))).as(BoolT1))
+
+    def asgnPrime(name: String) = {
+      def nEx = tla.name(name).as(IntT1)
+      tla.assign(tla.prime(nEx).as(IntT1), nEx).as(BoolT1)
+    }
+    val expected: TlaEx = tla.and(asgnPrime("x"), asgnPrime("y")).as(BoolT1)
     assert(expected.eqTyped(output))
   }
 
