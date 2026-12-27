@@ -23,10 +23,12 @@ object RoundTrip {
   /**
    * @param file
    *   the root module's file. The user's other modules are in the same directory.
+   * @param compareXml
+   *   whether to compare the modules as exported by SANY, in addition to comparing our JSON and annotations
    * @return
    *   the differences, if any; the directory containing the printed modules is retained when differences are found.
    */
-  def findDifferences(file: File): Seq[String] = {
+  def findDifferences(file: File, compareXml: Boolean = true): Seq[String] = {
     // Do not print standard-library modules. The remaining modules are either in the same directory or in the same
     // file as the root module.
     val library = new ModuleResolver(Option(System.getenv("APALACHE_HOME")).map(_ + "/src/tla").toSeq)
@@ -40,7 +42,10 @@ object RoundTrip {
       try {
         val (_, printed) = parse(directory.resolve(rootName + ".tla").toFile, original.contains)
         original.toSeq.sortBy(_._1).flatMap { case (name, (_, expected)) =>
-          printed.get(name).map(p => compare(name, expected, p._2)).getOrElse(Seq(s"$name: the module is not found"))
+          printed
+            .get(name)
+            .map(p => compare(name, expected, p._2, compareXml))
+            .getOrElse(Seq(s"$name: the module is not found"))
         }
       } catch {
         case e: SanyException => Seq(s"SANY cannot parse the printed modules: ${e.getMessage}")
@@ -55,10 +60,14 @@ object RoundTrip {
     }
   }
 
-  private def compare(name: String, expected: Parsed, actual: Parsed): Seq[String] = {
+  private def compare(
+      name: String,
+      expected: Parsed,
+      actual: Parsed,
+      compareXml: Boolean): Seq[String] = {
     val json = toJson(expected.module)
     Seq(
-        compareLines(s"$name, XML", expected.xml, actual.xml),
+        if (compareXml) compareLines(s"$name, XML", expected.xml, actual.xml) else None,
         compareLines(s"$name, JSON", json, toJson(actual.module)),
         compareLines(s"$name, annotations", expected.annotations, actual.annotations),
         compareLines(s"$name, reading JSON", json, toJson(fromJson(json))),

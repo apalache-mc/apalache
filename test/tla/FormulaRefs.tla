@@ -33,6 +33,7 @@ Inv ==
     /\ J!Pair!1 = 6
     /\ J!Pair!2 = "seven"
     /\ J!Add(1)!1 = 6
+    /\ J!Shift(1)!1 = 4
     /\ I(4)!Pair!1 = 5
     /\ I(4)!Add(1)!1 = 5
 

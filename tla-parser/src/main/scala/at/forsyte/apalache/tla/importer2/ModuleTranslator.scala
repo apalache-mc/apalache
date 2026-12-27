@@ -20,11 +20,13 @@ class ModuleTranslator(
     sourceStore: SourceStore,
     annotationStore: AnnotationStore,
     moduleToFile: Map[String, String] = Map.empty) {
-  private val exprTranslator =
-    new ExprTranslator(sourceStore, new AnnotationExtractor(annotationStore), moduleToFile)
-  import exprTranslator._
+  private val annotationExtractor = new AnnotationExtractor(annotationStore)
 
-  def translate(module: ModuleNode): TlaModule = {
+  def translate(module: ModuleNode): TlaModule = translate(module, Seq())
+
+  private def translate(module: ModuleNode, enclosing: Seq[ModuleNode]): TlaModule = {
+    val modules = module +: enclosing
+    val exprTranslator = new ExprTranslator(modules, sourceStore, annotationExtractor, moduleToFile)
     // for every operator of an instance, SANY has a copy of its definition, e.g., I!Op, but its source is Op
     val definitions = module.getOpDefs.filter(d => d.getSource == d)
     val nodes = Seq.empty[SemanticNode] ++ module.getConstantDecls ++ module.getVariableDecls ++ definitions ++
@@ -34,47 +36,51 @@ class ModuleTranslator(
       module.getLocation.includes(node.getLocation) &&
       !module.getInnerModules.exists(inner => inner != node && inner.getLocation.includes(node.getLocation))
     }
-    val declarations = ownNodes.sortBy(_.getLocation).map(translateDeclaration(module, _))
+    val declarations = ownNodes.sortBy(_.getLocation).map(translateDeclaration(modules, exprTranslator, _))
     TlaModule(module.getName.toString, declarations, SanyInternals.extendedModules(module))
   }
 
-  private def translateDeclaration(module: ModuleNode, node: SemanticNode): TlaDecl = node match {
+  private def translateDeclaration(
+      modules: Seq[ModuleNode],
+      exprTranslator: ExprTranslator,
+      node: SemanticNode): TlaDecl = node match {
     case constant: OpDeclNode if constant.getKind == ASTConstants.ConstantDeclKind =>
       val decl = TlaConstDecl(constant.getName.toString)
       decl.arity = constant.getArity
-      saveLocationAndAnnotations(decl, constant)
+      exprTranslator.saveLocationAndAnnotations(decl, constant)
 
     case variable: OpDeclNode =>
-      saveLocationAndAnnotations(TlaVarDecl(variable.getName.toString), variable)
+      exprTranslator.saveLocationAndAnnotations(TlaVarDecl(variable.getName.toString), variable)
 
     case definition: OpDefNode =>
-      translateDefinition(definition)
+      exprTranslator.translateDefinition(definition)
 
     case instance: InstanceNode =>
-      translateInstance(instance, module.getContext)
+      exprTranslator.translateInstance(instance, modules.head.getContext)
 
     case inner: ModuleNode =>
-      saveLocation(TlaInnerModuleDecl(translate(inner)), inner)
+      exprTranslator.saveLocation(TlaInnerModuleDecl(translate(inner, modules)), inner)
 
     case assumption: AssumeNode =>
       val name = Option(assumption.getDef).map(_.getName.toString)
-      saveLocation(TlaAssumeDecl(name, exprTranslator.translate(assumption.getAssume)), assumption)
+      exprTranslator.saveLocation(TlaAssumeDecl(name, exprTranslator.translate(assumption.getAssume)), assumption)
 
     case theorem: TheoremNode =>
       val name = Option(theorem.getDef).map(_.getName.toString)
-      saveLocation(TlaTheoremDecl(name, translateFact(theorem.getTheorem)), theorem)
+      exprTranslator.saveLocation(TlaTheoremDecl(name, translateFact(exprTranslator, theorem.getTheorem)), theorem)
 
     case _ =>
       throw new SanyImporterException(s"${node.getLocation}: Unexpected declaration")
   }
 
   // Translate an expression, ASSUME A, B PROVE C, or an assumption such as NEW x \in S
-  private def translateFact(node: SemanticNode): TlaEx = node match {
+  private def translateFact(exprTranslator: ExprTranslator, node: SemanticNode): TlaEx = node match {
     case ex: ExprNode =>
       exprTranslator.translate(ex)
 
     case sequent: AssumeProveNode =>
-      OperEx(TlaTheoremOper.assumeProve, (sequent.getAssumes.toSeq :+ sequent.getProve).map(translateFact): _*)
+      OperEx(TlaTheoremOper.assumeProve,
+          (sequent.getAssumes.toSeq :+ sequent.getProve).map(translateFact(exprTranslator, _)): _*)
 
     case symbol: NewSymbNode =>
       val decl = symbol.getOpDeclNode

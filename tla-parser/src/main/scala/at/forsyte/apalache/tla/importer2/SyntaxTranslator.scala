@@ -45,7 +45,7 @@ class SyntaxTranslator(exprTranslator: ExprTranslator) {
 
       case "$Nop" =>
         // SANY has replaced the name of a subexpression, e.g., A!2, with the subexpression itself
-        translateExpr(node.getArgs.head)
+        exprTranslator.translateSubexpression(node.getArgs.head)
 
       case "$BoundedChoose"   => translateQuantifier(TlaOper.chooseBounded, node)
       case "$BoundedExists"   => translateQuantifier(TlaBoolOper.exists, node)
@@ -89,7 +89,7 @@ class SyntaxTranslator(exprTranslator: ExprTranslator) {
     }
 
   private def translatePatterns(variables: Seq[FormalParamNode], isTuple: Boolean): Seq[TlaEx] = {
-    val names = variables.map(x => NameEx(x.getName.toString))
+    val names = variables.map(x => NameEx(exprTranslator.nameOf(x)))
     if (isTuple) Seq(OperEx(TlaFunOper.tuple, names: _*)) else names
   }
 

@@ -14,6 +14,9 @@ object SanyInternals {
   /** The parameters `x` and `y` of a label `lab(x, y) :: e`. */
   def parameters(node: LabelNode): Seq[FormalParamNode] = readField[Array[FormalParamNode]](node, "params").toSeq
 
+  /** Whether the user wrote `LAMBDA x: e`. SANY also uses LAMBDA for the names of subexpressions, e.g., `A(x)!2`. */
+  def isWrittenAsLambda(node: OpDefNode): Boolean = node.getTreeNode.isKind(SyntaxTreeConstants.N_Lambda)
+
   /** The modules that are listed in EXTENDS, in the order of their appearance. */
   def extendedModules(node: ModuleNode): Seq[String] =
     node.getTreeNode.heirs()(1).heirs().toSeq.drop(1).map(_.getImage).filter(_ != ",")

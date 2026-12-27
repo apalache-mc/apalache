@@ -701,7 +701,25 @@ class TestModuleFlattener extends FlatteningTestBase {
         |K == 3
         |I_i_K == {}
         |I_i_Pair == <<K, I_i_K>>
-        |Test == <<2 = 2, LET Subexpression(x) == x IN Subexpression(1), K, LET K_1 == {} IN K_1>>""")
+        |Test == <<2 = 2, LET Subexpression(x) == x IN Subexpression(1), K, LET Instance_M_i_K == {} IN Instance_M_i_K>>""")
+  }
+
+  test("the name of a subexpression refers to the operators of the instantiated module") {
+    assertFlat(
+        """---- MODULE M ----
+          |K == 1
+          |LOCAL L == 2
+          |A == <<K, L>>
+          |====""",
+        """---- MODULE Root ----
+          |K == 7
+          |I == INSTANCE M
+          |Test == <<I!A!1, I!A!2>>
+          |====""",
+    )("""K == 7
+        |I_i_K == 1
+        |I_i_A == <<I_i_K, LET L == 2 IN L>>
+        |Test == <<LET Instance_M_i_K == 1 IN Instance_M_i_K, LET L == 2 IN L>>""")
   }
 
   test("the annotation of a LOCAL operator") {

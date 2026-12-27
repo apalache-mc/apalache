@@ -12,7 +12,8 @@ import scala.io.Source
 /**
  * Parse a specification with SANY and translate its modules into the intermediate representation. The translated
  * modules mirror the text: they retain EXTENDS and INSTANCE, preserve all names as written, and treat `@` as just a
- * name. The operators in [[Builtins]] are an exception: when S == INSTANCE Sequences, S!Len(q) becomes Len(q).
+ * name. The operators in [[Builtins]] are an exception: when S == INSTANCE Sequences, S!Len(q) becomes Len(q). The
+ * names of subexpressions are another exception, see [[Relocation]].
  *
  * To obtain a single module that Apalache can check, pass the result through [[ModuleRewiring]] and
  * [[ModuleFlattener]].

@@ -16,11 +16,12 @@ import scala.io.Source
  */
 @RunWith(classOf[JUnitRunner])
 class TestRoundTrip extends AnyFunSuite {
-  // The first specification refers to the subexpressions of instantiated operators, e.g., I!A!2. We print the
-  // subexpression as LET INSTANCE M WITH ... IN e, which is not valid in TLA+.
-  //
-  // The second specification has A == INSTANCE Apalache. We print A!SetAsFun(S) as SetAsFun(S), which is not defined.
-  private val notPrintable = Set("FormulaRefs.tla", "TestSequencesExt.tla")
+  // This specification has A == INSTANCE Apalache. We print A!SetAsFun(S) as SetAsFun(S), which is not defined.
+  private val notPrintable = Set("TestSequencesExt.tla")
+
+  // We print the names of subexpressions, e.g., I!A!2, as the subexpressions themselves. We substitute the constants and
+  // variables of the instance, whereas SANY does not, so its XML is different.
+  private val differentXml = Set("FormulaRefs.tla")
 
   // SANY rejects these files
   private val invalid = Set(
@@ -39,7 +40,7 @@ class TestRoundTrip extends AnyFunSuite {
         if (invalid.contains(file.getName)) {
           assertThrows[SanyException](RoundTrip.findDifferences(file))
         } else {
-          assert(RoundTrip.findDifferences(file).isEmpty)
+          assert(RoundTrip.findDifferences(file, compareXml = !differentXml.contains(file.getName)).isEmpty)
         }
       }
     }

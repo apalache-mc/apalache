@@ -167,6 +167,11 @@ All names are the same as in the specification. In particular:
   extended or instantiated. If `S == INSTANCE Sequences`, then both `S!Len(q)` and `Len(q)` are `OperEx` with
   `"oper": "Sequences!Len"`. Likewise, `I!Nat` is the value `Nat`. An operator that is passed as an argument is still a
   name, as in `F(S!Len)`.
+- The name of a subexpression, e.g., `I!A!2`, is replaced with the subexpression itself. Its constants and variables are
+  substituted as in the instance `I`. If it refers to an operator `K` of the instantiated module `M`, this operator is
+  called `Instance_M!K`, where `Instance_M` is defined in `LET Instance_M == INSTANCE M WITH ... IN ...` around the
+  subexpression. In contrast to TLA+, `K` may be `LOCAL`. If the subexpression has parameters, as in `A(x)!2`, it is the
+  operator `Subexpression` in `LET Subexpression(p) == ... IN Subexpression(x)`.
 - The expression `@` inside `EXCEPT` is `NameEx` with the name `@`.
 - `LET I(p) == INSTANCE M WITH c <- e IN ...` is `LetInEx` with a `TlaOperDecl` called `I`. Its body is `OperEx` with
   `"oper": "INSTANCE"` and the arguments `"M"`, `"c"`, and `e`.

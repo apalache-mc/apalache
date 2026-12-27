@@ -56,26 +56,21 @@ case class TlaInnerModuleDecl(module: TlaModule)(implicit typeTag: TypeTag) exte
  * the operator `I(p) == INSTANCE("M", "x", e)`. This object converts between this representation and
  * [[TlaInstanceDecl]].
  *
- * TLA+ does not allow unnamed instances in LET-IN. In our IR, `LET INSTANCE M WITH x <- e IN f` represents the
- * expression `f` from module M, including its LOCAL operators. This representation stands for the name of a
- * subexpression, such as I!A!2.
+ * TLA+ does not allow unnamed instances in LET-IN.
  */
 object LetInstance {
-  // no operator can have this name, as it is a reserved word
-  private val noName = "INSTANCE"
-
   def apply(instance: TlaInstanceDecl): TlaOperDecl = {
+    require(instance.definedName.nonEmpty, "An instance in LET-IN must have a name")
     implicit val typeTag: TypeTag = instance.typeTag
     val args = instance.substitutions.flatMap { case (name, ex) => Seq(ValEx(TlaStr(name)), ex) }
     val body = OperEx(TlaModuleOper.instance, ValEx(TlaStr(instance.moduleName)) +: args: _*)
-    TlaOperDecl(instance.definedName.getOrElse(noName), instance.formalParams, body)
+    TlaOperDecl(instance.name, instance.formalParams, body)
   }
 
   def unapply(decl: TlaOperDecl): Option[TlaInstanceDecl] = decl.body match {
     case OperEx(TlaModuleOper.instance, ValEx(TlaStr(moduleName)), args @ _*) =>
       val substitutions = args.grouped(2).collect { case Seq(ValEx(TlaStr(name)), ex) => name -> ex }
-      val definedName = Some(decl.name).filter(_ != noName)
-      Some(TlaInstanceDecl(definedName, decl.formalParams, moduleName, substitutions.toSeq)(decl.typeTag))
+      Some(TlaInstanceDecl(Some(decl.name), decl.formalParams, moduleName, substitutions.toSeq)(decl.typeTag))
 
     case _ => None
   }

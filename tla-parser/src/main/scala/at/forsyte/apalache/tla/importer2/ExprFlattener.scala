@@ -7,8 +7,6 @@ import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.transformations.TransformationTracker
 import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
 
-import com.typesafe.scalalogging.LazyLogging
-
 import scala.annotation.tailrec
 
 /**
@@ -29,7 +27,7 @@ import scala.annotation.tailrec
  * @author
  *   Igor Konnov
  */
-class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTracker) extends LazyLogging {
+class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTracker) {
   import ExprFlattener._
 
   /** The same flattener for the expressions that are written in another context. */
@@ -44,12 +42,6 @@ class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTrack
     case ex @ (NameEx(_) | OperEx(TlaModuleOper.select, _*)) => refer(find(ex))
 
     case OperEx(TlaOper.apply, operator, args @ _*) => applyOperator(find(operator), args.map(flatten))
-
-    case LetInEx(body, LetInstance(instance)) if instance.definedName.isEmpty =>
-      // For I!A(x)!2, the expression refers to the parameters of A, which are defined around LET-IN
-      val inside = Instance(instance, context).inside
-      val params = context.locals.filterNot { case (name, _) => inside.module.findSymbol(name).nonEmpty }
-      in(inside.add(params)).flatten(body)
 
     case LetInEx(body, decls @ _*) => flattenLetIn(body, decls)
 
@@ -82,8 +74,8 @@ class ExprFlattener(context: Context, scope: Scope, tracker: TransformationTrack
       throw new SanyImporterException("Expected an expression, found ASSUME-PROVE")
 
     case OperEx(op, args @ _*) =>
-      if (context.instance.nonEmpty && substitutionSensitiveOperators.contains(op)) {
-        logger.warn(s"Substitution of ${op.name} needs care. The current implementation may fail to work.")
+      if (context.instance.nonEmpty) {
+        Substitution.checkOperator(op)
       }
       OperEx(op, args.map(flatten): _*)
 
@@ -294,10 +286,6 @@ object ExprFlattener {
 
   // e.g., { e: x \in S, y \in T }
   private val comprehensions: Set[TlaOper] = Set(TlaSetOper.map, TlaFunOper.funDef, TlaFunOper.recFunDef)
-
-  // the operators that require special care under the substitutions by INSTANCE
-  private val substitutionSensitiveOperators: Set[TlaOper] =
-    Set(TlaActionOper.enabled, TlaActionOper.composition, TlaTempOper.leadsTo)
 
   // the indices i and j in [f EXCEPT ![i][j] = e]
   private def indicesOf(path: TlaEx): Seq[TlaEx] = path match {
