@@ -15,8 +15,12 @@ trait SanyImporterTestBase extends AnyFunSuite with BeforeAndAfter with should.M
   before {
     sourceStore = new SourceStore
     annotationStore = createAnnotationStore()
-    sanyImporter = new SanyImporter(sourceStore, annotationStore)
+    sanyImporter = newImporter(sourceStore, annotationStore)
   }
+
+  // the tests of the package importer2 run the same tests with another importer
+  protected def newImporter(sourceStore: SourceStore, annotationStore: AnnotationStore): SanyImporter =
+    new SanyImporter(sourceStore, annotationStore)
 
   // assert that all declarations have source information
   def expectSourceInfoInDefs(module: TlaModule): Unit = {
