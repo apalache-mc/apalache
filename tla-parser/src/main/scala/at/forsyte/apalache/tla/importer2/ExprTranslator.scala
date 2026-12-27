@@ -11,7 +11,7 @@ import tla2sany.semantic._
 
 /**
  * Translate TLA+ expressions, operator definitions, and instances. The translation preserves all names as written in
- * the specification. It does not inspect other modules.
+ * the specification, except for the operators in [[Builtins]]. It does not inspect other modules.
  *
  * @param sourceStore
  *   the storage for source locations
@@ -140,14 +140,15 @@ class ExprTranslator(
 
   private def translateApplication(node: OpApplNode): TlaEx = {
     val name = node.getOperator.getName.toString
-    // When S == INSTANCE Sequences, SANY knows that S!Len is the library operator Len. We keep the name.
-    val isPlainName = !name.contains("!")
     node.getOperator match {
-      case Builtins.Value(value) if isPlainName =>
+      // Built-in values and operators do not belong to a module in the IR. Hence, I!Nat is just Nat, and I(x)!Len(q) is
+      // Len(q). The arguments of the instance, such as x, are irrelevant, as the standard modules have no constants.
+      case Builtins.Value(value) =>
         ValEx(value)
 
-      case Builtins.Operator(op) if isPlainName =>
-        OperEx(op, node.getArgs.toSeq.map(translate): _*)
+      case definition @ Builtins.Operator(op) =>
+        val numInstanceArgs = definition.getArity - definition.getSource.getArity
+        OperEx(op, node.getArgs.toSeq.drop(numInstanceArgs).map(translate): _*)
 
       case syntax: OpDefNode if syntax.getKind == ASTConstants.BuiltInKind =>
         syntaxTranslator.translate(node)

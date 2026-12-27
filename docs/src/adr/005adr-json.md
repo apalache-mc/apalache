@@ -163,6 +163,10 @@ All names are the same as in the specification. In particular:
 - An operator of an instance is applied by its name, e.g., `NameEx` with the name `I!Op` for `I!Op(y)`. If the instance
   has parameters, as in `I(x)!Op(y)`, the applied operator is `OperEx` with `"oper": "INSTANCE_SELECT"` and the arguments
   `I`, `x`, and `Op`.
+- The exception is a built-in operator of Apalache. It is always serialized in the same way, whether its module is
+  extended or instantiated. If `S == INSTANCE Sequences`, then both `S!Len(q)` and `Len(q)` are `OperEx` with
+  `"oper": "Sequences!Len"`. Likewise, `I!Nat` is the value `Nat`. An operator that is passed as an argument is still a
+  name, as in `F(S!Len)`.
 - The expression `@` inside `EXCEPT` is `NameEx` with the name `@`.
 - `LET I(p) == INSTANCE M WITH c <- e IN ...` is `LetInEx` with a `TlaOperDecl` called `I`. Its body is `OperEx` with
   `"oper": "INSTANCE"` and the arguments `"M"`, `"c"`, and `e`.

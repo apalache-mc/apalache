@@ -16,9 +16,11 @@ import scala.io.Source
  */
 @RunWith(classOf[JUnitRunner])
 class TestRoundTrip extends AnyFunSuite {
-  // These specifications refer to the subexpressions of instantiated operators, e.g., I!A!2. We print the subexpression as
-  // LET INSTANCE M WITH ... IN e, which is not valid in TLA+.
-  private val notPrintable = Set("FormulaRefs.tla")
+  // The first specification refers to the subexpressions of instantiated operators, e.g., I!A!2. We print the
+  // subexpression as LET INSTANCE M WITH ... IN e, which is not valid in TLA+.
+  //
+  // The second specification has A == INSTANCE Apalache. We print A!SetAsFun(S) as SetAsFun(S), which is not defined.
+  private val notPrintable = Set("FormulaRefs.tla", "TestSequencesExt.tla")
 
   // SANY rejects these files
   private val invalid = Set(
