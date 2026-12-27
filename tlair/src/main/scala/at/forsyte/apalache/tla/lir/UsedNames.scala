@@ -5,10 +5,12 @@ package at.forsyte.apalache.tla.lir
  */
 object UsedNames {
   def apply(decl: TlaDecl): Set[String] = decl match {
-    case TlaOperDecl(_, _, body) => apply(body)
-    case TlaAssumeDecl(_, body)  => apply(body)
-    case TlaTheoremDecl(_, body) => apply(body)
-    case _                       => Set.empty
+    case TlaOperDecl(_, _, body)    => apply(body)
+    case TlaAssumeDecl(_, body)     => apply(body)
+    case TlaTheoremDecl(_, body)    => apply(body)
+    case instance: TlaInstanceDecl  => instance.substitutions.flatMap { case (_, ex) => apply(ex) }.toSet
+    case TlaInnerModuleDecl(module) => module.declarations.flatMap(apply(_: TlaDecl)).toSet
+    case _                          => Set.empty
   }
 
   def apply(ex: TlaEx): Set[String] = ex match {

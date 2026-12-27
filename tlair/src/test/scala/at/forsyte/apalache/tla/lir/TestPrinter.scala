@@ -357,7 +357,7 @@ class TestPrinter extends AnyFunSuite {
         "Apply(F(_, _), x) ≜ 1")
 
     val err = intercept[RuntimeException] {
-      toUtf(TlaTheoremDecl("Thm", tla.bool(true)))
+      toUtf(TlaTheoremDecl(Some("Thm"), tla.bool(true)))
     }
     assert(err.getMessage.contains("Unexpected declaration"))
   }

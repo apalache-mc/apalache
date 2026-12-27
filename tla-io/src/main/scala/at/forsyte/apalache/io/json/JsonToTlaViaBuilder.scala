@@ -149,12 +149,11 @@ class JsonToTlaViaBuilder[T <: JsonRepresentation](
     val kind = scalaAdapter.asStr(kindField)
     val decl = kind match {
       case "TlaTheoremDecl" =>
-        val nameField = getOrThrow(declJson, "name")
-        val name = scalaAdapter.asStr(nameField)
+        val definedName = declJson.getFieldOpt("name").map(scalaAdapter.asStr)
         val bodyField = getOrThrow(declJson, "body")
         val body: TlaEx = asTBuilderInstruction(bodyField)
         validateTag(body, typeTag)
-        TlaTheoremDecl(name, body)(typeTag)
+        TlaTheoremDecl(definedName, body)(typeTag)
       case "TlaVarDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)
@@ -162,7 +161,9 @@ class JsonToTlaViaBuilder[T <: JsonRepresentation](
       case "TlaConstDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)
-        TlaConstDecl(name)(typeTag)
+        val constDecl = TlaConstDecl(name)(typeTag)
+        constDecl.arity = declJson.getFieldOpt("arity").map(scalaAdapter.asInt).getOrElse(0)
+        constDecl
       case "TlaOperDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)

@@ -3,6 +3,8 @@ package at.forsyte.apalache.tla.lir
 import at.forsyte.apalache.tla.lir.oper._
 import at.forsyte.apalache.tla.lir.values._
 
+import scala.annotation.nowarn
+
 /**
  * The base class of expressions that are produced by the builder. These expressions are to be further translated by the
  * code that knows how to treat types. E.g., see TypedPredefs and UntypedPredefs.
@@ -744,11 +746,13 @@ class Builder {
     BuilderOper(VariantOper.variantGetOrElse, str(tagName), variantEx, defaultEx)
   }
 
+  @nowarn("cat=deprecation&msg=object withType in object ApalacheOper is deprecated")
   private val m_nameMap: Map[String, TlaOper] =
     scala.collection.immutable.Map(
         TlaOper.eq.name -> TlaOper.eq,
         TlaOper.ne.name -> TlaOper.ne,
         TlaOper.apply.name -> TlaOper.apply,
+        TlaOper.label.name -> TlaOper.label,
         TlaOper.chooseBounded.name -> TlaOper.chooseBounded,
         TlaOper.chooseUnbounded.name -> TlaOper.chooseUnbounded,
         TlaBoolOper.and.name -> TlaBoolOper.and,
@@ -821,6 +825,10 @@ class Builder {
         TlaSetOper.union.name -> TlaSetOper.union,
         TlaFunOper.recFunRef.name -> TlaFunOper.recFunRef,
         TlaFunOper.recFunDef.name -> TlaFunOper.recFunDef,
+        TlaModuleOper.instance.name -> TlaModuleOper.instance,
+        TlaModuleOper.select.name -> TlaModuleOper.select,
+        TlaTheoremOper.assumeProve.name -> TlaTheoremOper.assumeProve,
+        TlaTheoremOper.declare.name -> TlaTheoremOper.declare,
         ApalacheOper.assign.name -> ApalacheOper.assign,
         ApalacheOper.gen.name -> ApalacheOper.gen,
         ApalacheOper.skolem.name -> ApalacheOper.skolem,
@@ -840,6 +848,10 @@ class Builder {
         ApalacheInternalOper.unconstrainArray.name -> ApalacheInternalOper.unconstrainArray,
         ApalacheOper.setAsFun.name -> ApalacheOper.setAsFun,
         ApalacheOper.guess.name -> ApalacheOper.guess,
+        ApalacheOper.repeat.name -> ApalacheOper.repeat,
+        ApalacheOper.withType.name -> ApalacheOper.withType,
+        ApalacheInternalOper.apalacheSeqCapacity.name -> ApalacheInternalOper.apalacheSeqCapacity,
+        ApalacheInternalOper.notSupportedByModelChecker.name -> ApalacheInternalOper.notSupportedByModelChecker,
         VariantOper.variant.name -> VariantOper.variant,
         VariantOper.variantTag.name -> VariantOper.variantTag,
         VariantOper.variantGetUnsafe.name -> VariantOper.variantGetUnsafe,

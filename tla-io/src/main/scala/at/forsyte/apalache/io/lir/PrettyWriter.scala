@@ -589,8 +589,8 @@ class PrettyWriter(
       case TlaAssumeDecl(definedName, body) =>
         fact("ASSUME", definedName, body)
 
-      case TlaTheoremDecl(name, body) =>
-        fact("THEOREM", Some(name), body)
+      case TlaTheoremDecl(definedName, body) =>
+        fact("THEOREM", definedName, body)
 
       // a declaration of a recursive function
       case TlaOperDecl(name, List(), OperEx(TlaFunOper.recFunDef, body, keysAndValues @ _*)) =>

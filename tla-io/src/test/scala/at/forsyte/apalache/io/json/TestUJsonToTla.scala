@@ -5,7 +5,8 @@ import at.forsyte.apalache.io.lir.{TlaType1PrinterPredefs, TypeTagReader}
 import at.forsyte.apalache.tla.lir.UntypedPredefs._
 import at.forsyte.apalache.tla.lir._
 import at.forsyte.apalache.tla.lir.convenience.tla
-import at.forsyte.apalache.tla.lir.values.{TlaBoolSet, TlaIntSet, TlaNatSet, TlaStrSet}
+import at.forsyte.apalache.tla.lir.oper.{TlaModuleOper, TlaTheoremOper}
+import at.forsyte.apalache.tla.lir.values.{TlaBoolSet, TlaIntSet, TlaNatSet, TlaRealInfinity, TlaRealSet, TlaStrSet}
 import org.junit.runner.RunWith
 import org.scalacheck.Prop.{forAll, AnyOperators}
 import org.scalatest.funsuite.AnyFunSuite
@@ -66,12 +67,43 @@ class TestUJsonToTla extends AnyFunSuite with Checkers {
     assert(dec.fromRoot(enc.makeRoot(modules)) == modules)
   }
 
+  test("Unflattened modules") {
+    val x = NameEx("x")
+    val constant = TlaConstDecl("Op")
+    constant.arity = 2
+    val local = TlaOperDecl("L", Nil, OperEx(TlaModuleOper.select, NameEx("I"), x, NameEx("Q")))
+    local.isLocal = true
+    val instance = TlaInstanceDecl(Some("I"), List(OperParam("p", 1)), "M", Seq("c" -> x), isLocal = true)
+    val letIn = TlaOperDecl("U", Nil, LetInEx(NameEx("I!R"), LetInstance(instance.copy(isLocal = false))))
+    val newSymbol = OperEx(TlaTheoremOper.declare, tla.str("CONSTANT"), x, tla.int(0), tla.intSet())
+    val theorem = TlaTheoremDecl(Some("T"), OperEx(TlaTheoremOper.assumeProve, newSymbol, x))
+    val inner = TlaModule("Inner", Seq(TlaTheoremDecl(None, tla.bool(true))))
+    val unnamed = TlaInstanceDecl(None, Nil, "Inner", Nil)
+    val decls = Seq(constant, local, instance, letIn, theorem, TlaInnerModuleDecl(inner), unnamed)
+    val module = TlaModule("Outer", decls, extendsModules = Seq("Naturals", "Sequences"))
+
+    val json = enc(module)
+    val decoded = dec.asTlaModule(json)
+    assert(decoded == module)
+    // equality ignores the flags such as isLocal, so compare the JSON too
+    assert(enc(decoded) == json)
+  }
+
+  test("JSON of a flat module does not have the fields of unflattened modules") {
+    val json = enc(TlaModule("M", Seq(TlaConstDecl("N"), TlaOperDecl("A", Nil, tla.int(1))))).value
+    assert(!json.obj.contains("extends"))
+    assert(!json("declarations")(0).obj.contains("arity"))
+    assert(!json("declarations")(1).obj.contains("isLocal"))
+  }
+
   test("Predef sets (see #1281)") {
     val sets: Seq[ValEx] = Seq(
         TlaIntSet,
         TlaNatSet,
         TlaBoolSet,
         TlaStrSet,
+        TlaRealSet,
+        TlaRealInfinity,
     ).map { v =>
       ValEx(v).withTag(Untyped)
     }

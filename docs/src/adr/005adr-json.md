@@ -27,6 +27,8 @@ The following classes are serializable:
     * Operator declarations `TlaOperDecl`
     * Assumption declarations `TlaAssumeDecl`
     * Theorem declarations `TlaTheoremDecl`
+    * Instance declarations `TlaInstanceDecl`, see [Unflattened modules](#unflattened)
+    * Inner modules `TlaInnerModuleDecl`, see [Unflattened modules](#unflattened)
 
 1. TLA+ modules, see [TlaModule][]
 
@@ -131,11 +133,50 @@ Example:
 }
 ```
 
+### <a id="unflattened"></a> Unflattened modules
+
+Normally, Apalache translates a specification into a single module. The command `parse --no-flatten` writes all modules
+as they are. Every module goes after the modules that it imports, so the root module is the last one. In addition to the
+serializations above, this output contains:
+
+- The field `extends` of `TlaModule`, the list of the modules in `EXTENDS`. It is absent, if there are none.
+- The field `"isLocal": true` of `TlaOperDecl`, if the operator is `LOCAL`.
+- The declaration `TlaInnerModuleDecl` with the field `module`, which contains another `TlaModule`.
+- The declaration `TlaTheoremDecl` with the optional field `name`.
+- The declaration `TlaInstanceDecl`. The instance `I(p) == INSTANCE M WITH c <- e` is serialized as follows. The field
+  `name` is absent for `INSTANCE M`, and `substitutions` include the implicit ones, such as `x <- x`:
+
+  ```
+  {
+    "kind": "TlaInstanceDecl",
+    "type": "Untyped",
+    "name": "I",
+    "module": "M",
+    "isLocal": false,
+    "formalParams": [ { "kind": "OperParam", "name": "p", "arity": 0 } ],
+    "substitutions": [ { "name": "c", "value": <the serialization of e> } ]
+  }
+  ```
+
+All names are the same as in the specification. In particular:
+
+- An operator of an instance is applied by its name, e.g., `NameEx` with the name `I!Op` for `I!Op(y)`. If the instance
+  has parameters, as in `I(x)!Op(y)`, the applied operator is `OperEx` with `"oper": "INSTANCE_SELECT"` and the arguments
+  `I`, `x`, and `Op`.
+- The expression `@` inside `EXCEPT` is `NameEx` with the name `@`.
+- `LET I(p) == INSTANCE M WITH c <- e IN ...` is `LetInEx` with a `TlaOperDecl` called `I`. Its body is `OperEx` with
+  `"oper": "INSTANCE"` and the arguments `"M"`, `"c"`, and `e`.
+- `ASSUME A, NEW x \in S PROVE B` is `OperEx` with `"oper": "ASSUME_PROVE"` and the arguments `A`, `NEW x \in S`, and `B`.
+  The declaration of `x` is `OperEx` with `"oper": "NEW"`. Its arguments are the kind `"CONSTANT"`, the name `x`, the
+  number of parameters, and the set `S`, if there is one.
+
 ## 6. General serialization rules
 
 The goal of the serialization is for the JSON structure to mimic the internal representation as closely as possible, for ease of deserialization. 
 Concretely, whenever a class declares a field `fld: T`, its serialization also contains a field named `fld`, containing the serialization of the field value.
 For example, if `TlaConstDecl` declares a `name: String` field, its JSON serialization will have a `name` field as well, containing the name string.
+
+If a constant is an operator, e.g., `CONSTANT Op(_, _)`, its serialization also has the field `arity` with the number of parameters.
 
 If a class field has the type `Traversable[T]`, for some `T`, the corresponding JSON entry is a list containing serializations of the individual arguments. For example, `OperEx` is variadic and declares `args: TlaEx*`, so its serialization has an `args` field containing a (possibly empty) list.
 

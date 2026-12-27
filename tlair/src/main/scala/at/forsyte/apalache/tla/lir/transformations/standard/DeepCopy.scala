@@ -14,10 +14,8 @@ class DeepCopy(tracker: TransformationTracker) {
     case d @ TlaTheoremDecl(name, body)            => TlaTheoremDecl(name, deepCopyEx(body))(d.typeTag)
     case d @ TlaVarDecl(name)                      => TlaVarDecl(name)(d.typeTag)
     case d @ TlaOperDecl(name, formalParams, body) =>
-      val decl = TlaOperDecl(name, formalParams, deepCopyEx(body))(d.typeTag)
-      decl.isRecursive = d.isRecursive
-      decl
-    case d @ TlaConstDecl(name) => TlaConstDecl(name)(d.typeTag)
+      d.copy(name, formalParams, deepCopyEx(body))
+    case d: TlaConstDecl => d.withTag(d.typeTag)
   }
 
   def deepCopyEx[T <: TlaEx](ex: T): T = deepCopyExInternal(ex).asInstanceOf[T]

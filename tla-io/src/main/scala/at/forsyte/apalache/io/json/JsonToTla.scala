@@ -75,11 +75,13 @@ class JsonToTla[T <: JsonRepresentation](
         val valField = getOrThrow(json, "value")
         val valBool = scalaAdapter.asBool(valField)
         TlaBool(valBool)
-      case "TlaBoolSet" => TlaBoolSet
-      case "TlaIntSet"  => TlaIntSet
-      case "TlaStrSet"  => TlaStrSet
-      case "TlaNatSet"  => TlaNatSet
-      case _            => throw new JsonDeserializationError(s"$kind is not a valid TlaValue kind")
+      case "TlaBoolSet"      => TlaBoolSet
+      case "TlaIntSet"       => TlaIntSet
+      case "TlaStrSet"       => TlaStrSet
+      case "TlaNatSet"       => TlaNatSet
+      case "TlaRealSet"      => TlaRealSet
+      case "TlaRealInfinity" => TlaRealInfinity
+      case _                 => throw new JsonDeserializationError(s"$kind is not a valid TlaValue kind")
     }
   }
 
@@ -119,7 +121,8 @@ class JsonToTla[T <: JsonRepresentation](
     val declObjSeq = scalaAdapter.asSeq(declField)
     val decls = declObjSeq.map(asTlaDecl)
 
-    new TlaModule(name, decls)
+    val extendsModules = moduleJson.getFieldOpt("extends").toSeq.flatMap(scalaAdapter.asSeq).map(scalaAdapter.asStr)
+    TlaModule(name, decls, extendsModules)
   }
 
   override def asTlaDecl(declJson: T): TlaDecl = {
@@ -130,11 +133,10 @@ class JsonToTla[T <: JsonRepresentation](
     val kind = scalaAdapter.asStr(kindField)
     val decl = kind match {
       case "TlaTheoremDecl" =>
-        val nameField = getOrThrow(declJson, "name")
-        val name = scalaAdapter.asStr(nameField)
+        val definedName = declJson.getFieldOpt("name").map(scalaAdapter.asStr)
         val bodyField = getOrThrow(declJson, "body")
         val body = asTlaEx(bodyField)
-        TlaTheoremDecl(name, body)(typeTag)
+        TlaTheoremDecl(definedName, body)(typeTag)
       case "TlaVarDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)
@@ -142,7 +144,9 @@ class JsonToTla[T <: JsonRepresentation](
       case "TlaConstDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)
-        TlaConstDecl(name)(typeTag)
+        val constDecl = TlaConstDecl(name)(typeTag)
+        constDecl.arity = declJson.getFieldOpt("arity").map(scalaAdapter.asInt).getOrElse(0)
+        constDecl
       case "TlaOperDecl" =>
         val nameField = getOrThrow(declJson, "name")
         val name = scalaAdapter.asStr(nameField)
@@ -155,6 +159,7 @@ class JsonToTla[T <: JsonRepresentation](
         val fParams = paramsObjList.map(asFParam)
         val opDecl = TlaOperDecl(name, fParams, body)(typeTag)
         opDecl.isRecursive = isRecursive
+        opDecl.isLocal = declJson.getFieldOpt("isLocal").exists(scalaAdapter.asBool)
         opDecl
 
       case "TlaAssumeDecl" =>
@@ -162,6 +167,20 @@ class JsonToTla[T <: JsonRepresentation](
         val bodyField = getOrThrow(declJson, "body")
         val body = asTlaEx(bodyField)
         TlaAssumeDecl(definedName, body)(typeTag)
+
+      case "TlaInstanceDecl" =>
+        val definedName = declJson.getFieldOpt("name").map(scalaAdapter.asStr)
+        val moduleName = scalaAdapter.asStr(getOrThrow(declJson, "module"))
+        val params = scalaAdapter.asSeq(getOrThrow(declJson, "formalParams")).toList.map(asFParam)
+        val substitutions = scalaAdapter.asSeq(getOrThrow(declJson, "substitutions")).map { subst =>
+          scalaAdapter.asStr(getOrThrow(subst, "name")) -> asTlaEx(getOrThrow(subst, "value"))
+        }
+        val isLocal = scalaAdapter.asBool(getOrThrow(declJson, "isLocal"))
+        TlaInstanceDecl(definedName, params, moduleName, substitutions, isLocal)(typeTag)
+
+      case "TlaInnerModuleDecl" =>
+        TlaInnerModuleDecl(asTlaModule(getOrThrow(declJson, "module")))(typeTag)
+
       case _ => throw new JsonDeserializationError(s"$kind is not a valid TlaDecl kind")
     }
     setLoc(decl, getSourceLocationOpt(declJson))

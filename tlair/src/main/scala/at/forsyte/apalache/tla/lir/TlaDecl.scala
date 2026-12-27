@@ -16,8 +16,12 @@ abstract class TlaDecl(implicit val typeTag: TypeTag) extends Identifiable with 
  *   the module name
  * @param declarations
  *   all kinds of declarations
+ * @param extendsModules
+ *   the names of the modules in EXTENDS. This list is empty after flattening, as the declarations of the extended
+ *   modules become part of `declarations`.
  */
-case class TlaModule(name: String, declarations: Seq[TlaDecl]) extends Serializable {
+case class TlaModule(name: String, declarations: Seq[TlaDecl], extendsModules: Seq[String] = Seq())
+    extends Serializable {
   def constDeclarations: Seq[TlaConstDecl] = {
     declarations.collect { case d: TlaConstDecl => d }
   }
@@ -49,7 +53,17 @@ trait TlaModuleProperties {
 
 /** a constant as defined by CONSTANT */
 case class TlaConstDecl(name: String)(implicit typeTag: TypeTag) extends TlaDecl with Serializable {
-  override def withTag(newTypeTag: TypeTag): TlaConstDecl = TlaConstDecl(name)(newTypeTag)
+
+  /**
+   * The number of parameters, if the constant is an operator, e.g., 2 for CONSTANT Op(_, _). Otherwise, 0.
+   */
+  var arity: Int = 0
+
+  override def withTag(newTypeTag: TypeTag): TlaConstDecl = {
+    val ret = TlaConstDecl(name)(newTypeTag)
+    ret.arity = this.arity
+    ret
+  }
 }
 
 /** a variable as defined by VARIABLE */
@@ -95,6 +109,11 @@ case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: Tl
    */
   var isRecursive: Boolean = false
 
+  /**
+   * Is the operator hidden from the modules that extend or instantiate its module? This matters only before flattening.
+   */
+  var isLocal: Boolean = false
+
   // Temporary solution, until #345 is resolved
   def copy(
       name: String = this.name,
@@ -103,6 +122,7 @@ case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: Tl
     )(implicit copyTypeTag: TypeTag = typeTag): TlaOperDecl = {
     val ret = TlaOperDecl(name, formalParams, body)(copyTypeTag)
     ret.isRecursive = this.isRecursive
+    ret.isLocal = this.isLocal
     ret
   }
 
@@ -110,13 +130,15 @@ case class TlaOperDecl(name: String, formalParams: List[OperParam], var body: Tl
 }
 
 /**
- * <p>A THEOREM declaration. Currently, we do not support operators that are typically used in the proofs.</p>
+ * <p>A THEOREM declaration, without the proof.</p>
  *
- * @param name
- *   theorem name
+ * @param definedName
+ *   optional theorem name, like T in `THEOREM T == Spec => []Inv`, or none, like in `THEOREM Spec => []Inv`
  * @param body
  *   theorem statement
  */
-case class TlaTheoremDecl(name: String, body: TlaEx)(implicit typeTag: TypeTag) extends TlaDecl {
-  override def withTag(newTypeTag: TypeTag): TlaTheoremDecl = TlaTheoremDecl(name, body)(newTypeTag)
+case class TlaTheoremDecl(definedName: Option[String], body: TlaEx)(implicit typeTag: TypeTag) extends TlaDecl {
+  override val name: String = definedName.getOrElse("THEOREM" + body.ID)
+
+  override def withTag(newTypeTag: TypeTag): TlaTheoremDecl = TlaTheoremDecl(definedName, body)(newTypeTag)
 }
