@@ -14,11 +14,12 @@ trait FlatteningTestBase extends imp.SanyImporterTestBase {
     new FlatteningImporter(sourceStore, annotationStore)
 }
 
-/** Import and flatten. The interface is the same as in the package `imp`, so we can run its tests. */
+/** Import, rewire, and flatten. The interface is the same as in the package `imp`, so we can run its tests. */
 class FlatteningImporter(sourceStore: SourceStore, annotationStore: AnnotationStore)
     extends imp.SanyImporter(sourceStore, annotationStore) {
   private val originalAnnotations = createAnnotationStore()
   private val importer = new SanyImporter(sourceStore, originalAnnotations)
+  private val rewiring = new ModuleRewiring(sourceStore, originalAnnotations)
   private val flattener = new ModuleFlattener(sourceStore, originalAnnotations, annotationStore)
 
   override def loadFromFile(file: File): (String, Map[String, TlaModule]) = flattenAll(importer.loadFromFile(file))
@@ -28,6 +29,7 @@ class FlatteningImporter(sourceStore: SourceStore, annotationStore: AnnotationSt
 
   private def flattenAll(rootAndModules: (String, Map[String, TlaModule])): (String, Map[String, TlaModule]) = {
     val (rootName, modules) = rootAndModules
-    (rootName, modules.map { case (name, _) => name -> flattener.flatten(name, modules) })
+    val rewired = rewiring.rewire(rootName, modules)
+    (rootName, rewired.map { case (name, _) => name -> flattener.flatten(name, rewired) })
   }
 }

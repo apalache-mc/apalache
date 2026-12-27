@@ -15,7 +15,8 @@ import scala.io.Source
 
 /**
  * The tests compare the text of a flat module with the expected one. The printer writes `I!Op` as `I_i_Op`, and it
- * always prints `/=` and other operators in the same way.
+ * always prints `/=` and other operators in the same way. The tests of the package `imp` give us many other cases, see
+ * [[TestFlattenedInstances]].
  */
 @RunWith(classOf[JUnitRunner])
 class TestModuleFlattener extends FlatteningTestBase {

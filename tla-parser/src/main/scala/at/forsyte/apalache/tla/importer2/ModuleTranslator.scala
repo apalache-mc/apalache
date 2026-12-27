@@ -16,8 +16,12 @@ import tla2sany.semantic._
  * @author
  *   Igor Konnov
  */
-class ModuleTranslator(sourceStore: SourceStore, annotationStore: AnnotationStore) {
-  private val exprTranslator = new ExprTranslator(sourceStore, new AnnotationExtractor(annotationStore))
+class ModuleTranslator(
+    sourceStore: SourceStore,
+    annotationStore: AnnotationStore,
+    moduleToFile: Map[String, String] = Map.empty) {
+  private val exprTranslator =
+    new ExprTranslator(sourceStore, new AnnotationExtractor(annotationStore), moduleToFile)
   import exprTranslator._
 
   def translate(module: ModuleNode): TlaModule = {

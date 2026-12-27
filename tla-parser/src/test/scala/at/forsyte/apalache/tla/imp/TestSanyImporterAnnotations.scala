@@ -1,13 +1,9 @@
 package at.forsyte.apalache.tla.imp
 
 import at.forsyte.apalache.io.annotations.Annotation
-import at.forsyte.apalache.io.annotations.store._
-import at.forsyte.apalache.tla.lir.src.SourceStore
 import at.forsyte.apalache.tla.lir._
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
-import org.scalatest.BeforeAndAfter
-import org.scalatest.funsuite.AnyFunSuite
 
 import scala.io.Source
 
@@ -18,18 +14,8 @@ import scala.io.Source
  *   Igor Konnov
  */
 @RunWith(classOf[JUnitRunner])
-class TestSanyImporterAnnotations extends AnyFunSuite with BeforeAndAfter {
-  private var sourceStore: SourceStore = _
-  private var annotationStore: AnnotationStore = _
-  private var sanyImporter: SanyImporter = _
-
+class TestSanyImporterAnnotations extends SanyImporterTestBase {
   import at.forsyte.apalache.io.annotations.AnnotationArg._
-
-  before {
-    sourceStore = new SourceStore
-    annotationStore = createAnnotationStore()
-    sanyImporter = new SanyImporter(sourceStore, annotationStore)
-  }
 
   private def loadModule(text: String): TlaModule = {
     val (rootName, modules) =

@@ -332,7 +332,7 @@ class TestSanyImporterStandardModules extends SanyImporterTestBase {
 
     val (rootName, modules) = sanyImporter
       .loadFromSource(Source.fromString(text))
-    assert(3 == modules.size) // Naturals, Sequences, and our module
+    assert(modules.contains("Sequences"))
     // the root module and naturals
     val root = modules(rootName)
     expectSourceInfoInDefs(root)

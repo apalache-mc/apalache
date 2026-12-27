@@ -17,11 +17,16 @@ import tla2sany.semantic._
  *   the storage for source locations
  * @param annotationExtractor
  *   the extractor of type annotations
+ * @param moduleToFile
+ *   the file names (without the extension) of the modules that are not called like their files
  *
  * @author
  *   Igor Konnov
  */
-class ExprTranslator(sourceStore: SourceStore, annotationExtractor: AnnotationExtractor) {
+class ExprTranslator(
+    sourceStore: SourceStore,
+    annotationExtractor: AnnotationExtractor,
+    moduleToFile: Map[String, String]) {
   private val syntaxTranslator = new SyntaxTranslator(this)
 
   def translate(node: ExprOrOpArgNode): TlaEx = {
@@ -107,7 +112,10 @@ class ExprTranslator(sourceStore: SourceStore, annotationExtractor: AnnotationEx
     decl
   }
 
-  private def locationOf(node: SemanticNode): SourceLocation = SanySourceLocation(node.getLocation)
+  private def locationOf(node: SemanticNode): SourceLocation = {
+    val location = SanySourceLocation(node.getLocation)
+    SourceLocation(moduleToFile.getOrElse(location.filename, location.filename), location.region)
+  }
 
   def saveLocationAndAnnotations[T <: TlaDecl](decl: T, node: OpDefOrDeclNode): T = {
     annotationExtractor.parseAndSave(decl.ID, node)
