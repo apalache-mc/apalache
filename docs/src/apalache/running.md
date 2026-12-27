@@ -382,6 +382,17 @@ $ apalache-mc parse --output=result.json <myspec>.tla
 
 will write the IR to the file `result.json`.
 
+To skip step 3, that is, to keep all modules as they are written, add `--no-flatten`:
+
+```bash
+$ apalache-mc parse --no-flatten --output=result.json <myspec>.tla
+```
+
+The file `result.json` contains all modules of the specification, including the standard ones. Every module goes after
+the modules that it imports, so the root module is the last one. See [JSON serialization format][] for the
+representation of `EXTENDS`, `INSTANCE`, `LOCAL`, and inner modules. This output is meant for other tools. Apalache cannot
+check it.
+
 [alternative SMT encoding using arrays]: ../adr/011adr-smt-arrays.md
 [Enumeration of counterexamples]: ./principles/enumeration.md
 [JSON serialization format]: ../adr/005adr-json.md

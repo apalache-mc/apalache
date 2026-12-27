@@ -7,13 +7,15 @@ import at.forsyte.apalache.io.annotations.AnnotationParserError
 import at.forsyte.apalache.io.annotations.store._
 import at.forsyte.apalache.io.config.{CommonOptions, ModuleIoOptions}
 import at.forsyte.apalache.io.json.DefaultTagJsonReader
-import at.forsyte.apalache.io.json.ujsonimpl.{UJsonRepresentation, UJsonToTla}
+import at.forsyte.apalache.io.json.ujsonimpl.{TlaToUJson, UJsonRepresentation, UJsonToTla}
+import at.forsyte.apalache.io.lir.TlaType1PrinterPredefs.printer
 import at.forsyte.apalache.io.lir.TlaWriterFactory
+import at.forsyte.apalache.io.OutputManager
 import at.forsyte.apalache.io.quint.{Quint, QuintOutput}
 import at.forsyte.apalache.tla.imp.{utils, SanyException, SanyImporterException}
 import at.forsyte.apalache.tla.importer2.{ModuleFlattener, ModuleRewiring, SanyImporter}
 import at.forsyte.apalache.tla.lir.src.SourceStore
-import at.forsyte.apalache.tla.lir.storage.ChangeListener
+import at.forsyte.apalache.tla.lir.storage.{ChangeListener, SourceLocator}
 import at.forsyte.apalache.tla.lir.transformations.standard.DeclarationSorter
 import at.forsyte.apalache.tla.lir.{CyclicDependencyError, TlaModule}
 import com.google.inject.Inject
@@ -95,6 +97,21 @@ class SanyParserPassImpl @Inject() (
     Right(new ModuleFlattener(sourceStore, annotations, annotationStore).flatten(rootName, rewired))
   }
 
+  // Write all modules to the JSON output without flattening them. Return the root module.
+  private def parseUnflattened(source: InputSource): PassResult =
+    moduleIoOptions.output.map(_.toFile).filter(_.getName.endsWith(".json")) match {
+      case Some(file) if source.format == InputSource.Format.Tla =>
+        val (rootName, modules) = loadModules(source, annotationStore)
+        val sourceLocator = SourceLocator(sourceStore.makeSourceMap, changeListener)
+        OutputManager.withWriterToFile(file) { writer =>
+          writer.print(new TlaToUJson(Some(sourceLocator)).makeRoot(modules.values).toString)
+        }
+        Right(modules(rootName))
+
+      case _ =>
+        reportErr("--no-flatten requires a TLA+ specification and --output=<file>.json")
+    }
+
   private def saveLoadedModule(module: TlaModule): Either[PassFailure, Unit] = {
     // save the output
     writeOut(writerFactory, module)
@@ -117,7 +134,7 @@ class SanyParserPassImpl @Inject() (
 
   override def execute(module: TlaModule): PassResult = {
     try {
-      parseSource(moduleIoOptions.source)
+      if (moduleIoOptions.flatten) parseSource(moduleIoOptions.source) else parseUnflattened(moduleIoOptions.source)
     } catch {
       case err: SanyException         => reportErr(err.getMessage)
       case err: CyclicDependencyError => reportErr(err.getMessage)
