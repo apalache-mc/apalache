@@ -3172,6 +3172,14 @@ $ apalache-mc check --length=0 --inv=Inv LetInstance3517.tla
 EXITCODE: OK
 ```
 
+### check PrimedLet succeeds: the prime is not lost, when it is applied to an operator in LET
+
+```sh
+$ apalache-mc check --length=2 --inv=Inv PrimedLet.tla | sed 's/I@.*//'
+...
+EXITCODE: OK
+```
+
 ### check Bug3493 succeeds: choosing from a set of records (array-encoding)
 
 Regression test for issue 3493, see https://github.com/apalache-mc/apalache/issues/3493.

@@ -1,0 +1,1 @@
+Fix wrong results when the prime is applied to an operator that is defined in `LET`: `LET a == x IN a'` was treated as `x` instead of `x'`, and `UNCHANGED a` was always true. This also affected `LET a == @ IN a'`, see tlaplus/tlaplus#1521.

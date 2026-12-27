@@ -76,6 +76,31 @@ class TestPrimePropagation extends AnyFunSuite with BeforeAndAfter with Checkers
     assert(expectedLetIn == output)
   }
 
+  test("a primed operator of LET-IN gets a primed copy") {
+    // LET A == x  B == A  C == B IN B' = A
+    val a = TlaOperDecl("A", List.empty, name("x"))
+    val b = TlaOperDecl("B", List.empty, appOp(name("A")))
+    val c = TlaOperDecl("C", List.empty, appOp(name("B")))
+    val input = LetInEx(eql(prime(appOp(name("B"))), appOp(name("A"))), a, b, c)
+    val output = transformer(input)
+    // C' is not used, so C has no primed copy
+    val primedA = TlaOperDecl("__primed_A", List.empty, prime(name("x")))
+    val primedB = TlaOperDecl("__primed_B", List.empty, appOp(name("__primed_A")))
+    val expected = LetInEx(eql(appOp(name("__primed_B")), appOp(name("A"))), a, primedA, b, primedB, c)
+    assert(expected == output)
+  }
+
+  test("a primed operator is defined around a nested LET-IN") {
+    // LET A == x IN LET B == A' IN B
+    val a = TlaOperDecl("A", List.empty, name("x"))
+    val b = TlaOperDecl("B", List.empty, prime(appOp(name("A"))))
+    val output = transformer(LetInEx(LetInEx(appOp(name("B")), b), a))
+    val primedA = TlaOperDecl("__primed_A", List.empty, prime(name("x")))
+    val newB = TlaOperDecl("B", List.empty, appOp(name("__primed_A")))
+    val expected = LetInEx(LetInEx(appOp(name("B")), newB), a, primedA)
+    assert(expected == output)
+  }
+
   private def onlyNamesArePrimed: TlaEx => Prop = {
     case OperEx(TlaActionOper.prime, NameEx(_)) =>
       passed
