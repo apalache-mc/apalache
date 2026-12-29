@@ -1,6 +1,7 @@
 package at.forsyte.apalache.tla.bmcmt
 
 import at.forsyte.apalache.io.config.SMTEncoding
+import at.forsyte.apalache.tla.bmcmt.rewriter.ConstSimplifierForSmt
 import at.forsyte.apalache.tla.lir.{IntT1, NameEx}
 import at.forsyte.apalache.tla.typecomp._
 import at.forsyte.apalache.tla.types.tla
@@ -421,6 +422,46 @@ trait TestSymbStateRewriterInt extends RewriterBase {
 
       case _ =>
         fail("Unexpected rewriting result")
+    }
+  }
+
+  for (
+      (a, b, q, r) <- Seq(
+          (100, 3, 33, 1),
+          (-100, 3, -34, 2),
+          (100, -3, -33, 1),
+          (-100, -3, 34, 2),
+          (1, 2, 0, 1),
+          (-1, 2, -1, 1),
+          (1, -2, 0, 1),
+          (-1, -2, 1, 1),
+      )
+  ) {
+    test(s"Euclidean division and modulus agree with constant folding: $a, $b") { rewriterType: SMTEncoding =>
+      arena = arena.appendCell(IntT1)
+      val left = arena.topCell
+      arena = arena.appendCell(IntT1)
+      val right = arena.topCell
+      solverContext.assertGroundExpr(tla.eql(left.toBuilder, tla.int(a)))
+      solverContext.assertGroundExpr(tla.eql(right.toBuilder, tla.int(b)))
+      val rewriter = create(rewriterType)
+
+      // Use cells, not literals, so that division and modulus reach the SMT backend.
+      val divState =
+        rewriter.rewriteUntilDone(new SymbState(tla.div(left.toBuilder, right.toBuilder), arena, Binding()))
+      val modState =
+        rewriter.rewriteUntilDone(new SymbState(tla.mod(left.toBuilder, right.toBuilder), divState.arena, Binding()))
+      val simplifier = new ConstSimplifierForSmt
+      val foldedDiv = simplifier.simplifyShallow(tla.div(tla.int(a), tla.int(b)).build)
+      val foldedMod = simplifier.simplifyShallow(tla.mod(tla.int(a), tla.int(b)).build)
+      val checks = tla.and(
+          tla.eql(tla.unchecked(divState.ex), tla.int(q)),
+          tla.eql(tla.unchecked(modState.ex), tla.int(r)),
+          tla.eql(tla.unchecked(divState.ex), tla.unchecked(foldedDiv)),
+          tla.eql(tla.unchecked(modState.ex), tla.unchecked(foldedMod)),
+      )
+      // Check both satisfiability of the equalities and unsatisfiability of their negation.
+      assertTlaExAndRestore(rewriter, modState.setRex(checks.build))
     }
   }
 

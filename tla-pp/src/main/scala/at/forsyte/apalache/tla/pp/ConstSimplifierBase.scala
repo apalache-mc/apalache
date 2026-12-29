@@ -108,8 +108,11 @@ abstract class ConstSimplifierBase {
     // x / 0 = undefined
     case ex @ OperEx(TlaArithOper.div, _, ValEx(TlaInt(right))) if (right == 0) =>
       throw new TlaInputError(s"Division by zero at ${ex.toString}")
-    // Evaluate constant division
-    case OperEx(TlaArithOper.div, ValEx(TlaInt(left)), ValEx(TlaInt(right))) => ValEx(TlaInt(left / right))(intTag)
+    // Euclidean division: left = right * quotient + remainder, with 0 <= remainder < abs(right).
+    case OperEx(TlaArithOper.div, ValEx(TlaInt(left)), ValEx(TlaInt(right))) =>
+      val remainder = left.mod(right.abs)
+      // This division is exact, so Scala's truncation toward zero does not affect the result.
+      ValEx(TlaInt((left - remainder) / right))(intTag)
     // 0 / x = 0
     case OperEx(TlaArithOper.div, ValEx(TlaInt(left)), _) if (left == 0) => ValEx(TlaInt(0))(intTag)
     // x / 1 = x
@@ -120,8 +123,9 @@ abstract class ConstSimplifierBase {
     // x % 0 = undefined
     case ex @ OperEx(TlaArithOper.mod, _, ValEx(TlaInt(right))) if (right == 0) =>
       throw new TlaInputError(s"Mod by zero at ${ex.toString}")
-    // Evaluate constant mod
-    case OperEx(TlaArithOper.mod, ValEx(TlaInt(left)), ValEx(TlaInt(right))) => ValEx(TlaInt(left % right))(intTag)
+    // Unlike %, BigInt.mod returns the nonnegative Euclidean remainder.
+    case OperEx(TlaArithOper.mod, ValEx(TlaInt(left)), ValEx(TlaInt(right))) =>
+      ValEx(TlaInt(left.mod(right.abs)))(intTag)
     // x % 1 = 0
     case OperEx(TlaArithOper.mod, _, ValEx(TlaInt(right))) if (right == 1) => ValEx(TlaInt(0))(intTag)
     // x % x = 0
