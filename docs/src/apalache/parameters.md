@@ -67,9 +67,17 @@ consider ``N \in 3..10`` and all non-empty value sets that are subsets of ``0..4
 
 ### Limitation
 
-``ConstInit`` should be a conjunction of assignments and possibly of additional
-constraints on the constants. For instance, you should not write `N = 10 \/ N =
-20`. However, you can write `N \in {10, 20}`.
+`ConstInit` should be a conjunction of assignments and optional additional
+constraints on the constants. Use `N \in {10, 20}` rather than
+`N = 10 \/ N = 20` to give `N` multiple possible values.
+
+Apalache can substitute a literal for a constant when `ConstInit` directly
+requires an equality such as `N = 10`, including through operator calls such as
+`LET FixN == N = 10 IN FixN`. Operator calls are expanded before extracting
+these bindings; merely defining an operator does not assert its body.
+An equality used as a test is not a binding. For example, in
+`N \in {10, 20} /\ F = (IF N = 10 THEN 0 ELSE 1)`, the test `N = 10`
+determines `F` but does not restrict `N` to `10`.
 
 ## TLC configuration file
 
