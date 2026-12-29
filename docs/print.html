@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-13e33dc7.js";
+            window.path_to_searchindex_js = "searchindex-aa4f96d1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-933c4279.js"></script>
@@ -8067,64 +8067,47 @@ statically reports a type error, whereas TLC reports a runtime error.</p>
 <p><strong>Arguments:</strong> Two arguments. The result is only defined when both arguments
 are evaluated to integer values, and the second argument is different from 0.</p>
 <p><strong>Apalache type:</strong> <code>(Int, Int) =&gt; Int</code>.</p>
-<p><strong>Effect:</strong> <code>a \div b</code> is defined as follows:</p>
-<ol>
-<li>When <code>a &gt;= 0</code> and <code>b &gt; 0</code>, then the result of <code>a \div b</code> is
-the integer <code>c</code> that has the property: <code>a = b * c + d</code>
-for some <code>d</code> in <code>0..(b-1)</code>.</li>
-<li>When <code>a &lt; 0</code> and <code>b &gt; 0</code>, then the result of <code>a \div b</code> is
-the integer <code>c</code> that has the property: <code>a = b * c + d</code>
-for some <code>d</code> in <code>0..(b-1)</code>.</li>
-<li>When <code>a &gt;= 0</code> and <code>b &lt; 0</code>, then the result of <code>a \div b</code> is
-the integer <code>c</code> that has the property: <code>a = b * c + d</code>
-for some <code>d</code> in <code>0..(-b-1)</code>.</li>
-<li>When <code>a &lt; 0</code> and <code>b &lt; 0</code>, then the result of <code>a \div b</code> is
-the integer <code>c</code> that has the property: <code>a = b * c + d</code>
-for some <code>d</code> in <code>0..(-b-1)</code>.</li>
-</ol>
-<p><em>When <code>a &lt; 0</code> or <code>b &lt; 0</code>, the result of the integer division <code>a \div b</code> according to the TLA+ definition is different from the integer division <code>a / b</code> in the programming languages (C, Java, Scala, Rust).  See the
-table below.</em></p>
+<p><strong>Effect:</strong> Euclidean division, as defined by <a href="https://dl.acm.org/doi/10.1145/128861.128862">Boute
+(TOPLAS’92)</a>: For every integer
+<code>a</code> and nonzero integer <code>b</code>, the quotient <code>q = a \div b</code> and remainder <code>r = a % b</code>
+are the unique integers satisfying both</p>
+<pre><code class="language-text">a = b * q + r, and
+0 &lt;= r &lt; |b|.
+</code></pre>
+<p>Thus, division rounds down (toward negative infinity) when <code>b &gt; 0</code>, and rounds
+up (toward positive infinity) when <code>b &lt; 0</code>.</p>
+<p><a href="http://lamport.azurewebsites.net/tla/book.html?back-link=learning.html">Specifying Systems</a> and <a href="https://github.com/tlaplus/tlaplus/blob/v1.8.0/tlatools/org.lamport.tlatools/src/tlc2/module/Integers.java">TLC v1.8.0+</a> only cover positive divisors, with a compatible definition.
+For negative divisors, Apalache’s definition follows SMT-LIB.
+Note that this is different from truncating division in C, Java, Scala, and Rust, and different from Python’s <code>//</code> floor division.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>C (clang 12)</th><th>Scala 2.13</th><th>Rust</th><th>Python 3.8.6</th><th>TLA+ (TLC)</th><th>SMT (z3 4.8.8)</th></tr>
+<tr><th style="text-align: right"><code>a</code></th><th style="text-align: right"><code>b</code></th><th style="text-align: right">Truncation toward zero</th><th style="text-align: right">Python <code>a // b</code></th><th style="text-align: right">Apalache <code>a \div b</code></th><th style="text-align: right">Apalache <code>a % b</code></th></tr>
 </thead>
 <tbody>
-<tr><td>100 / 3 == 33</td><td>100 / 3 == 33</td><td>100 / 3 == 33</td><td>100 // 3 == 33</td><td>(100 \div 3) = 33</td><td>(assert (= 33 (div 100 3)))</td></tr>
-<tr><td>-100 / 3 == -33</td><td>-100 / 3 == -33</td><td>-100 / 3 == -33</td><td>-100 // 3 == -34</td><td>((-100) \div 3) = -34</td><td>(assert (= (- 0 34) (div (- 0 100) 3)))</td></tr>
-<tr><td>100 / (-3) == -33</td><td>100 / (-3) == -33</td><td>100 / (-3) == -33</td><td>100 // (-3) == -34</td><td>(100 \div (-3)) = -34</td><td>(assert (= (- 0 33) (div 100 (- 0 3))))</td></tr>
-<tr><td>-100 / (-3) == 33</td><td>-100 / (-3) == 33</td><td>-100 / (-3) == 33</td><td>-100 // (-3) == 33</td><td>((-100) \div (-3)) = 33</td><td>(assert (= 34 (div (- 0 100) (- 0 3))))</td></tr>
+<tr><td style="text-align: right">100</td><td style="text-align: right">3</td><td style="text-align: right">33</td><td style="text-align: right">33</td><td style="text-align: right">33</td><td style="text-align: right">1</td></tr>
+<tr><td style="text-align: right">-100</td><td style="text-align: right">3</td><td style="text-align: right">-33</td><td style="text-align: right">-34</td><td style="text-align: right">-34</td><td style="text-align: right">2</td></tr>
+<tr><td style="text-align: right">100</td><td style="text-align: right">-3</td><td style="text-align: right">-33</td><td style="text-align: right">-34</td><td style="text-align: right">-33</td><td style="text-align: right">1</td></tr>
+<tr><td style="text-align: right">-100</td><td style="text-align: right">-3</td><td style="text-align: right">33</td><td style="text-align: right">33</td><td style="text-align: right">34</td><td style="text-align: right">2</td></tr>
 </tbody>
 </table>
 </div>
-<p><em>Unfortunately, <a href="http://lamport.azurewebsites.net/tla/book.html?back-link=learning.html">Specifying Systems</a> only gives us the definition for the case
-<code>b &gt; 0</code> (that is, cases 1–2 in our description).
-The implementation in SMT and TLC produce incompatible results for <code>b &lt; 0</code>.
-See <a href="https://github.com/apalache-mc/apalache/issues/331">issue #331 in Apalache</a>.</em></p>
 <p><strong>Determinism:</strong> Deterministic.</p>
 <p><strong>Errors:</strong> No overflow is possible. In pure TLA+, the result is undefined if
 one of the arguments evaluates to a non-integer value. In this case, Apalache
 statically reports a type error, whereas TLC reports a runtime error. The value
 of <code>a \div b</code> is undefined for <code>b = 0</code>.</p>
-<p><strong>Example in TLA+:</strong> Here are the examples for the four combinations of signs
-(according to TLC):</p>
+<p><strong>Example in TLA+ (Apalache):</strong></p>
 <pre><code class="language-tla">    100  \div   3   \*  33
   (-100) \div   3   \* -34
-    100  \div (-3)  \* -34 in TLC
-  (-100) \div (-3)  \*  33 in TLC
+    100  \div (-3)  \* -33
+  (-100) \div (-3)  \*  34
 </code></pre>
-<p><strong>Example in Python:</strong> Here are the examples for the four combinations of signs
-to produce the same results as in TLA+:</p>
-<pre><code class="language-python">&gt;&gt;&gt; 100    //   3
-33
-&gt;&gt;&gt; -100   //   3
--34
-&gt;&gt;&gt; 100    // (-3)
--34
-&gt;&gt;&gt; (-100) // (-3)
-33
-
+<p><strong>Example in Python:</strong> For nonzero <code>b</code>, this computes the same quotient as Apalache:</p>
+<pre><code class="language-python">r = a % abs(b)
+q = (a - r) // b
 </code></pre>
+<p>The final <code>//</code> floor division is exact, so Python’s rounding rule does not affect the result.</p>
 <hr>
 <h3 id="integer-remainder"><a class="header" href="#integer-remainder"><a id="mod"></a> Integer remainder</a></h3>
 <p><strong>Notation:</strong> <code>a % b</code></p>
@@ -8132,33 +8115,35 @@ to produce the same results as in TLA+:</p>
 <p><strong>Arguments:</strong> Two arguments. The result is only defined when both arguments
 are evaluated to integer values, and the second argument is different from 0.</p>
 <p><strong>Apalache type:</strong> <code>(Int, Int) =&gt; Int</code>.</p>
-<p><strong>Effect:</strong> <code>a % b</code> is the number <code>c</code> that has the property:
-<code>a = b * (a \div b) + c</code>.</p>
-<p><em>Note that when <code>a &lt; 0</code> or <code>b &lt; 0</code>, the result of the integer remainder <code>a % b</code>
-according to the TLA+ definition is different from the integer remainder <code>a % b</code> in the programming languages (C, Python, Java, Scala, Rust).  See the
-examples below.</em></p>
+<p><strong>Effect:</strong> <code>a % b</code> is the Euclidean remainder described in
+<a href="#div">Integer division</a>. It satisfies both:</p>
+<pre><code class="language-text">a = b * (a \div b) + (a % b)
+0 &lt;= a % b &lt; |b|
+</code></pre>
+<p>The result is always nonnegative, even when either operand is negative.
+In contrast, <code>%</code> in C, Java, Scala, and Rust gives a nonzero remainder the
+sign of the dividend, while Python’s <code>%</code> gives it the sign of the divisor.
+TLC requires a positive divisor for <code>%</code>.</p>
 <p><strong>Determinism:</strong> Deterministic.</p>
 <p><strong>Errors:</strong> No overflow is possible. In pure TLA+, the result is undefined if
 one of the arguments evaluates to a non-integer value. In this case, Apalache
 statically reports a type error, whereas TLC reports a runtime error. The value
 of <code>a % b</code> is undefined for <code>b = 0</code>.</p>
-<p><strong>Example in TLA+:</strong> Here are the examples for the four combinations of signs:</p>
-<pre><code class="language-tla">  100  % 3      \* 1
-  -100 % (-3)   \* 2
-  100  % (-3)   \* 1
-  -100 % 3      \* 2
+<p><strong>Example in TLA+ (Apalache):</strong></p>
+<pre><code class="language-tla">    100  %   3   \* 1
+  (-100) %   3   \* 2
+    100  % (-3)  \* 1
+  (-100) % (-3)  \* 2
 </code></pre>
-<p><strong>Example in Python:</strong> Here are the examples for the four combinations of signs
-to produce the same results as in TLA+:</p>
-<pre><code class="language-python">&gt;&gt;&gt; 100 % 3
+<p><strong>Example in Python:</strong> For nonzero <code>b</code>, <code>a % abs(b)</code> produces the same result as Apalache:</p>
+<pre><code class="language-python">&gt;&gt;&gt; 100 % abs(3)
 1
-&gt;&gt;&gt; -100 % (-3) + 3
+&gt;&gt;&gt; -100 % abs(3)
 2
-&gt;&gt;&gt; 100 % (-3) + 3
+&gt;&gt;&gt; 100 % abs(-3)
 1
-&gt;&gt;&gt; -100 % 3
+&gt;&gt;&gt; -100 % abs(-3)
 2
-
 </code></pre>
 <hr>
 <h3 id="integer-exponentiation"><a class="header" href="#integer-exponentiation"><a id="pow"></a> Integer exponentiation</a></h3>
