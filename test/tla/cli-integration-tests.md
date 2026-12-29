@@ -1987,6 +1987,32 @@ Checker reports no error up to computation length 0
 EXITCODE: OK
 ```
 
+### check CheckDiv.tla agrees on constant and symbolic Euclidean division (array-encoding)
+
+```sh
+$ apalache-mc check --length=0 --inv=Inv CheckDiv.tla | sed 's/[IEW]@.*//' | grep -E "The outcome is:|Checker reports|EXITCODE" | sed 's/[[:space:]]*$//'
+The outcome is: NoError
+Checker reports no error up to computation length 0
+EXITCODE: OK
+```
+
+### check CheckDiv.tla agrees on constant and symbolic Euclidean modulus (array-encoding)
+
+```sh
+$ apalache-mc check --length=0 --inv=InvMod CheckDiv.tla | sed 's/[IEW]@.*//' | grep -E "The outcome is:|Checker reports|EXITCODE" | sed 's/[[:space:]]*$//'
+The outcome is: NoError
+Checker reports no error up to computation length 0
+EXITCODE: OK
+```
+
+### check CheckDiv.tla rejects truncation toward zero (array-encoding)
+
+```sh
+$ apalache-mc check --length=0 --inv=InvWrong CheckDiv.tla | sed 's/[IEW]@.*//' | grep -E "The outcome is:|EXITCODE" | sed 's/[[:space:]]*$//'
+The outcome is: Error
+EXITCODE: ERROR (12)
+```
+
 ## configure the check command
 
 Testing various flags that are set via command-line options and the TLC configuration file. The CLI has priority over
