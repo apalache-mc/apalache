@@ -264,37 +264,30 @@ are evaluated to integer values, and the second argument is different from 0.
 
 **Apalache type:** `(Int, Int) => Int`.
 
-**Effect:** `a \div b` is defined as follows:
+**Effect:** Euclidean division, as defined by [Boute
+(TOPLAS'92)](https://dl.acm.org/doi/10.1145/128861.128862): For every integer
+`a` and nonzero integer `b`, the quotient `q = a \div b` and remainder `r = a % b`
+are the unique integers satisfying both
 
- 1. When `a >= 0` and `b > 0`, then the result of `a \div b` is
-    the integer `c` that has the property: `a = b * c + d`
-    for some `d` in `0..(b-1)`.
- 2. When `a < 0` and `b > 0`, then the result of `a \div b` is
-    the integer `c` that has the property: `a = b * c + d`
-    for some `d` in `0..(b-1)`.
- 3. When `a >= 0` and `b < 0`, then the result of `a \div b` is
-    the integer `c` that has the property: `a = b * c + d`
-    for some `d` in `0..(-b-1)`.
- 4. When `a < 0` and `b < 0`, then the result of `a \div b` is
-    the integer `c` that has the property: `a = b * c + d`
-    for some `d` in `0..(-b-1)`.
+```text
+a = b * q + r, and
+0 <= r < |b|.
+```
 
-_When `a < 0` or `b < 0`, the result of the integer division `a \div
-b` according to the TLA+ definition is different from the integer division `a /
-b` in the programming languages (C, Java, Scala, Rust).  See the
-table below._
+Thus, division rounds down (toward negative infinity) when `b > 0`, and rounds
+up (toward positive infinity) when `b < 0`.
 
-| C (clang 12)      | Scala 2.13        | Rust              | Python 3.8.6       | TLA+ (TLC)              | SMT (z3 4.8.8)                          |
-|-------------------|-------------------|-------------------|--------------------|-------------------------|-----------------------------------------|
-| 100 / 3 == 33     | 100 / 3 == 33     | 100 / 3 == 33     | 100 // 3 == 33     | (100 \div 3) = 33       | (assert (= 33 (div 100 3)))             |
-| -100 / 3 == -33   | -100 / 3 == -33   | -100 / 3 == -33   | -100 // 3 == -34   | ((-100) \div 3) = -34   | (assert (= (- 0 34) (div (- 0 100) 3))) |
-| 100 / (-3) == -33 | 100 / (-3) == -33 | 100 / (-3) == -33 | 100 // (-3) == -34 | (100 \div (-3)) = -34   | (assert (= (- 0 33) (div 100 (- 0 3)))) |
-| -100 / (-3) == 33 | -100 / (-3) == 33 | -100 / (-3) == 33 | -100 // (-3) == 33 | ((-100) \div (-3)) = 33 | (assert (= 34 (div (- 0 100) (- 0 3)))) |
+[Specifying Systems][] and [TLC v1.8.0+][tlc-division-1.8.0] only cover positive divisors, with a compatible definition.
+For negative divisors, Apalache's definition follows SMT-LIB.
+Note that this is different from truncating division in C, Java, Scala, and Rust, and different from Python's `//` floor division.
 
-_Unfortunately, [Specifying Systems][] only gives us the definition for the case
-`b > 0` (that is, cases 1–2 in our description).
-The implementation in SMT and TLC produce incompatible results for `b < 0`.
-See [issue #331 in Apalache](https://github.com/apalache-mc/apalache/issues/331)._
+| `a` | `b` | Truncation toward zero | Python `a // b` | Apalache `a \div b` | Apalache `a % b` |
+|----:|----:|-----------------------:|----------------:|--------------------:|----------------:|
+| 100 | 3 | 33 | 33 | 33 | 1 |
+| -100 | 3 | -33 | -34 | -34 | 2 |
+| 100 | -3 | -33 | -34 | -33 | 1 |
+| -100 | -3 | 33 | 33 | 34 | 2 |
+
 
 **Determinism:** Deterministic.
 
@@ -303,30 +296,23 @@ one of the arguments evaluates to a non-integer value. In this case, Apalache
 statically reports a type error, whereas TLC reports a runtime error. The value
 of `a \div b` is undefined for `b = 0`.
 
-**Example in TLA+:** Here are the examples for the four combinations of signs
-    (according to TLC):
+**Example in TLA+ (Apalache):**
 
 ```tla
     100  \div   3   \*  33
   (-100) \div   3   \* -34
-    100  \div (-3)  \* -34 in TLC
-  (-100) \div (-3)  \*  33 in TLC
+    100  \div (-3)  \* -33
+  (-100) \div (-3)  \*  34
 ```
 
-**Example in Python:** Here are the examples for the four combinations of signs
-to produce the same results as in TLA+:
+**Example in Python:** For nonzero `b`, this computes the same quotient as Apalache:
 
 ```python
->>> 100    //   3
-33
->>> -100   //   3
--34
->>> 100    // (-3)
--34
->>> (-100) // (-3)
-33
-
+r = a % abs(b)
+q = (a - r) // b
 ```
+
+The final `//` floor division is exact, so Python's rounding rule does not affect the result.
 
 ----------------------------------------------------------------------------
 
@@ -341,13 +327,18 @@ are evaluated to integer values, and the second argument is different from 0.
 
 **Apalache type:** `(Int, Int) => Int`.
 
-**Effect:** `a % b` is the number `c` that has the property:
-`a = b * (a \div b) + c`.
+**Effect:** `a % b` is the Euclidean remainder described in
+[Integer division](#div). It satisfies both:
 
-_Note that when `a < 0` or `b < 0`, the result of the integer remainder `a % b`
-according to the TLA+ definition is different from the integer remainder `a %
-b` in the programming languages (C, Python, Java, Scala, Rust).  See the
-examples below._
+```text
+a = b * (a \div b) + (a % b)
+0 <= a % b < |b|
+```
+
+The result is always nonnegative, even when either operand is negative.
+In contrast, `%` in C, Java, Scala, and Rust gives a nonzero remainder the
+sign of the dividend, while Python's `%` gives it the sign of the divisor.
+TLC requires a positive divisor for `%`.
 
 **Determinism:** Deterministic.
 
@@ -356,28 +347,26 @@ one of the arguments evaluates to a non-integer value. In this case, Apalache
 statically reports a type error, whereas TLC reports a runtime error. The value
 of `a % b` is undefined for `b = 0`.
 
-**Example in TLA+:** Here are the examples for the four combinations of signs:
+**Example in TLA+ (Apalache):**
 
 ```tla
-  100  % 3      \* 1
-  -100 % (-3)   \* 2
-  100  % (-3)   \* 1
-  -100 % 3      \* 2
+    100  %   3   \* 1
+  (-100) %   3   \* 2
+    100  % (-3)  \* 1
+  (-100) % (-3)  \* 2
 ```
 
-**Example in Python:** Here are the examples for the four combinations of signs
-to produce the same results as in TLA+:
+**Example in Python:** For nonzero `b`, `a % abs(b)` produces the same result as Apalache:
 
 ```python
->>> 100 % 3
+>>> 100 % abs(3)
 1
->>> -100 % (-3) + 3
+>>> -100 % abs(3)
 2
->>> 100 % (-3) + 3
+>>> 100 % abs(-3)
 1
->>> -100 % 3
+>>> -100 % abs(-3)
 2
-
 ```
 
 ----------------------------------------------------------------------------
@@ -631,3 +620,4 @@ not defined in the module `Integers`, see [Logic](./logic.md).
 
 
 [Specifying Systems]: http://lamport.azurewebsites.net/tla/book.html?back-link=learning.html
+[tlc-division-1.8.0]: https://github.com/tlaplus/tlaplus/blob/v1.8.0/tlatools/org.lamport.tlatools/src/tlc2/module/Integers.java
