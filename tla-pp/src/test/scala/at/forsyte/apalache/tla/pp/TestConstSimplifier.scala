@@ -5,6 +5,7 @@ import at.forsyte.apalache.tla.lir.convenience._
 import at.forsyte.apalache.tla.lir.convenience.tla._
 import at.forsyte.apalache.tla.lir.transformations.impl.IdleTracker
 import at.forsyte.apalache.tla.lir._
+import at.forsyte.apalache.tla.lir.values.TlaInt
 import org.junit.runner.RunWith
 import org.scalacheck.Gen
 import org.scalacheck.Prop.forAll
@@ -169,46 +170,89 @@ class TestConstSimplifier extends AnyFunSuite with BeforeAndAfterEach with Check
     check(prop, minSuccessful(1000), sizeRange(8))
   }
 
-  test("simplifies divisions or throws error when invalid") {
+  test("simplifies divisions and mods according to the Euclidean definition") {
     val prop = forAll { (a: BigInt, b: BigInt) =>
-      val expression = tla.div(tla.int(a), tla.int(b)).as(IntT1)
+      val division = tla.div(tla.int(a), tla.int(b)).as(IntT1)
+      val modulus = tla.mod(tla.int(a), tla.int(b)).as(IntT1)
 
       if (b == 0) {
-        val thrown = intercept[TlaInputError] {
-          simplifier.simplify(expression)
-        }
-
-        (thrown.getMessage should startWith("Division by zero at")).withClue(s"when simplifying ${expression.toString}")
-        true
+        intercept[TlaInputError] {
+          simplifier.simplify(division)
+        }.getMessage should startWith("Division by zero at")
+        intercept[TlaInputError] {
+          simplifier.simplify(modulus)
+        }.getMessage should startWith("Mod by zero at")
       } else {
-        val result = simplifier.simplify(expression)
+        // These properties uniquely determine q and r, without repeating the implementation.
+        (simplifier.simplify(division), simplifier.simplify(modulus)) match {
+          case (ValEx(TlaInt(q)), ValEx(TlaInt(r))) =>
+            withClue(s"a = $a, b = $b, q = $q, r = $r: ") {
+              a shouldBe b * q + r
+              r should be >= BigInt(0)
+              r should be < b.abs
+            }
 
-        (result shouldBe (tla.int(a / b).as(IntT1))).withClue(s"when simplifying ${expression.toString}")
-        true
+          case results => fail(s"Expected integer literals, found $results")
+        }
       }
+      true
     }
     check(prop, minSuccessful(1000), sizeRange(8))
   }
 
-  test("simplifies mods or throws error when invalid") {
-    val prop = forAll { (a: BigInt, b: BigInt) =>
-      val expression = tla.mod(tla.int(a), tla.int(b)).as(IntT1)
-
-      if (b == 0) {
-        val thrown = intercept[TlaInputError] {
-          simplifier.simplify(expression)
-        }
-
-        (thrown.getMessage should startWith("Mod by zero at")).withClue(s"when simplifying ${expression.toString}")
-        true
-      } else {
-        val result = simplifier.simplify(expression)
-
-        result shouldBe (tla.int(a % b).as(IntT1))
-        true
+  test("simplifies signed divisions and mods, including arbitrary-precision operands") {
+    val large = BigInt(1) << 100
+    val cases = Seq[(BigInt, BigInt, BigInt, BigInt)](
+        (100, 3, 33, 1),
+        (-100, 3, -34, 2),
+        (100, -3, -33, 1),
+        (-100, -3, 34, 2),
+        (1, 2, 0, 1),
+        (-1, 2, -1, 1),
+        (1, -2, 0, 1),
+        (-1, -2, 1, 1),
+        (0, 3, 0, 0),
+        (0, -3, 0, 0),
+        (6, 3, 2, 0),
+        (-6, 3, -2, 0),
+        (6, -3, -2, 0),
+        (-6, -3, 2, 0),
+        (100, 1, 100, 0),
+        (-100, 1, -100, 0),
+        (100, -1, -100, 0),
+        (-100, -1, 100, 0),
+        (-large - 1, large, -2, large - 1),
+        (-large - 1, -large, 2, large - 1),
+        (large + 1, -large, -1, 1),
+        (BigInt(Long.MinValue), -1, -BigInt(Long.MinValue), 0),
+        (-1, BigInt(Long.MinValue), 1, -BigInt(Long.MinValue) - 1),
+    )
+    cases.foreach { case (a, b, q, r) =>
+      withClue(s"a = $a, b = $b: ") {
+        simplifier.simplify(tla.div(tla.int(a), tla.int(b)).as(IntT1)) shouldBe tla.int(q).as(IntT1)
+        simplifier.simplify(tla.mod(tla.int(a), tla.int(b)).as(IntT1)) shouldBe tla.int(r).as(IntT1)
       }
     }
-    check(prop, minSuccessful(1000), sizeRange(8))
+  }
+
+  test("simplifies unary minus before Euclidean division and modulus") {
+    val negativeOne = tla.uminus(tla.int(1)).as(IntT1)
+    val negativeTwo = tla.uminus(tla.int(2)).as(IntT1)
+    simplifier.simplify(tla.div(negativeOne, tla.int(2)).as(IntT1)) shouldBe tla.int(-1).as(IntT1)
+    simplifier.simplify(tla.div(negativeOne, negativeTwo).as(IntT1)) shouldBe tla.int(1).as(IntT1)
+    simplifier.simplify(tla.mod(negativeOne, tla.int(2)).as(IntT1)) shouldBe tla.int(1).as(IntT1)
+    simplifier.simplify(tla.mod(negativeOne, negativeTwo).as(IntT1)) shouldBe tla.int(1).as(IntT1)
+  }
+
+  test("rejects division and modulus by zero, including zero divided by zero") {
+    Seq(-1, 0, 1).foreach { a =>
+      intercept[TlaInputError] {
+        simplifier.simplify(tla.div(tla.int(a), tla.int(0)).as(IntT1))
+      }.getMessage should startWith("Division by zero at")
+      intercept[TlaInputError] {
+        simplifier.simplify(tla.mod(tla.int(a), tla.int(0)).as(IntT1))
+      }.getMessage should startWith("Mod by zero at")
+    }
   }
 
   // Since exponential operators are highly value dependent due to precision and sizes, let's use unit tests
